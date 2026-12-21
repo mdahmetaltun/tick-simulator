@@ -1,0 +1,15 @@
+# Python virtual environment & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# macOS & IDE
+.DS_Store
+.vscode/
+.idea/
+
+# Runtime debug artifacts
+last_ue5_hq.jpg
+*.log

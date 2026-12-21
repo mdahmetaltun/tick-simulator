@@ -1,0 +1,190 @@
+{
+  "status": "completed",
+  "current_epoch": 10,
+  "total_epochs": 10,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.62,
+      "train_acc": 76.48,
+      "dev_loss": 0.546,
+      "dev_acc": 79.22
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.4747,
+      "train_acc": 82.38,
+      "dev_loss": 0.4527,
+      "dev_acc": 82.23
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.4067,
+      "train_acc": 84.94,
+      "dev_loss": 0.4242,
+      "dev_acc": 82.86
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.3497,
+      "train_acc": 87.11,
+      "dev_loss": 0.4629,
+      "dev_acc": 83.1
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.2944,
+      "train_acc": 89.3,
+      "dev_loss": 0.4241,
+      "dev_acc": 83.69
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.2425,
+      "train_acc": 91.31,
+      "dev_loss": 0.3589,
+      "dev_acc": 87.39
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.1972,
+      "train_acc": 92.99,
+      "dev_loss": 0.3587,
+      "dev_acc": 87.9
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.1532,
+      "train_acc": 94.67,
+      "dev_loss": 0.3135,
+      "dev_acc": 89.71
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.1264,
+      "train_acc": 95.7,
+      "dev_loss": 0.3305,
+      "dev_acc": 89.71
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.1119,
+      "train_acc": 96.08,
+      "dev_loss": 0.2991,
+      "dev_acc": 90.88
+    }
+  ],
+  "test_summary": {
+    "n": 9976,
+    "four_way_accuracy": 0.9043,
+    "four_way_confusion_matrix": [
+      [
+        2752,
+        109,
+        82,
+        45
+      ],
+      [
+        161,
+        1098,
+        57,
+        26
+      ],
+      [
+        152,
+        54,
+        4788,
+        152
+      ],
+      [
+        47,
+        21,
+        49,
+        383
+      ]
+    ],
+    "four_way_report": {
+      "diger_bocek": {
+        "precision": 0.884318766066838,
+        "recall": 0.9210174029451138,
+        "f1-score": 0.9022950819672131,
+        "support": 2988.0
+      },
+      "mite": {
+        "precision": 0.8564742589703588,
+        "recall": 0.8181818181818182,
+        "f1-score": 0.836890243902439,
+        "support": 1342.0
+      },
+      "kene": {
+        "precision": 0.9622186495176849,
+        "recall": 0.9304314030314808,
+        "f1-score": 0.946058091286307,
+        "support": 5146.0
+      },
+      "alakasiz": {
+        "precision": 0.6320132013201321,
+        "recall": 0.766,
+        "f1-score": 0.6925858951175407,
+        "support": 500.0
+      },
+      "accuracy": 0.904270248596632,
+      "macro avg": {
+        "precision": 0.8337562189687535,
+        "recall": 0.8589076560396032,
+        "f1-score": 0.844457328068375,
+        "support": 9976.0
+      },
+      "weighted avg": {
+        "precision": 0.9081111366904576,
+        "recall": 0.904270248596632,
+        "f1-score": 0.9055605751356467,
+        "support": 9976.0
+      }
+    },
+    "tick_precision": 0.9769,
+    "tick_recall": 0.897,
+    "tick_f1": 0.9353
+  },
+  "domain_breakdown": {
+    "dark_field_species_reference": {
+      "n": 2,
+      "accuracy": 0.5
+    },
+    "generic_negative": {
+      "n": 500,
+      "accuracy": 0.766
+    },
+    "inaturalist_real_world": {
+      "n": 2860,
+      "accuracy": 0.9378
+    },
+    "microscope_rig": {
+      "n": 2284,
+      "accuracy": 0.9216
+    },
+    "mite": {
+      "n": 1342,
+      "accuracy": 0.8182
+    },
+    "other_insect": {
+      "n": 2988,
+      "accuracy": 0.921
+    }
+  },
+  "decision_threshold": {
+    "t_high": 0.7399609088897705,
+    "t_low": 0.013707805424928665
+  },
+  "class_names": [
+    "diger_bocek",
+    "mite",
+    "kene",
+    "alakasiz"
+  ],
+  "manifest_stats": {
+    "total_rows": 69727,
+    "n_dropped_duplicates": 9249,
+    "n_unreadable_dropped": 0
+  }
+}

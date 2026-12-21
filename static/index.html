@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeneLazer 3B · Optik Kamera & Gerçek AI Lazer Simülatörü</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="8.5" stroke="#19E3C8" stroke-width="1.8" />
+            <circle cx="12" cy="12" r="2.6" fill="#FF4F6D" />
+            <path d="M12 1.5v4.5M12 18v4.5M1.5 12H6M18 12h4.5" stroke="#8F84FF" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">
+            KeneLazer 3B Simülatör
+            <span class="model-badge">
+              <span class="pulse-dot"></span>
+              <span id="modelBadgeTxt">ResNet18 Yükleniyor…</span>
+            </span>
+          </div>
+          <div class="brand-sub">Gerçek Zamanlı 3B Çayır/Mat Görüşü · Koaksiyel HQ 50 mm · 445 nm 2 W Lazer</div>
+        </div>
+      </div>
+
+      <div class="cam-switcher" id="camSwitcher">
+        <button class="cam-btn active" data-cam="cm3">CM3 Geniş Kamera</button>
+        <button class="cam-btn" data-cam="orbit">3B Saha (Orbit)</button>
+        <button class="cam-btn" data-cam="hq">HQ Yakın (50 mm)</button>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn btn-teal" id="btnSwarm">+ Sürü Gönder</button>
+        <button class="btn btn-danger" id="btnRadar">24 GHz Radar (İnsan)</button>
+        <button class="btn" id="btnPause">⏸ Duraklat</button>
+        <button class="btn" id="btnReset">↺ Sıfırla</button>
+      </div>
+    </header>
+
+    <!-- MAIN 3-COLUMN WORKSPACE -->
+    <div class="workspace">
+      <!-- LEFT PANEL: SPECIMENS & ENVIRONMENT CONTROLS -->
+      <aside class="sidebar">
+        <!-- Specimen Selector -->
+        <div class="card">
+          <div class="card-title">
+            <span>Gerçek Örnekler &amp; Akış</span>
+            <span class="accent" id="activeCountTxt">0 sahada</span>
+          </div>
+          <div class="filter-pills" id="specFilterPills">
+            <button class="fpill active" data-cat="all">Tümü</button>
+            <button class="fpill" data-cat="tick">Keneler</button>
+            <button class="fpill" data-cat="nontarget">Hedef Dışı</button>
+          </div>
+          <div class="specimen-list" id="specimenList">
+            <!-- Dinamik doldurulur -->
+          </div>
+          <div class="toggle-row">
+            <span>Rastgele Otomatik Akış</span>
+            <label class="switch"><input type="checkbox" id="chkRandomFlow" checked /><span class="slider"></span></label>
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Akış Sıklığı</span><span class="val" id="valSpawnRate">Her 4,5 s</span></div>
+            <input type="range" id="rngSpawnRate" min="1.5" max="10" step="0.5" value="4.5" />
+          </div>
+        </div>
+
+        <!-- Custom Upload -->
+        <div class="card">
+          <div class="card-title">
+            <span>+ Kendi Kene/Böcek Görselin</span>
+            <span class="accent">Canlı Test</span>
+          </div>
+          <div class="upload-box">
+            <div class="upload-row">
+              <input type="text" class="text-input" id="customName" placeholder="Örn: Sivas Hyalomma" />
+              <select class="select-input" id="customCat">
+                <option value="tick">Kene</option>
+                <option value="mite">Akar</option>
+                <option value="insect">Böcek</option>
+                <option value="debris">Cansız</option>
+              </select>
+            </div>
+            <input type="file" id="customFile" accept="image/*" style="display:none" />
+            <button class="btn btn-teal" id="btnUploadCustom" style="width:100%">📷 Görsel Seç ve Sahaya Bırak</button>
+          </div>
+        </div>
+
+        <!-- Ground & Environment -->
+        <div class="card">
+          <div class="card-title">
+            <span>3B Zemin &amp; Ortam</span>
+            <span class="accent" id="surfaceTag">Mat + Çimen</span>
+          </div>
+          <div class="seg-btns" id="surfaceBtns">
+            <button class="seg-btn active" data-surface="mat">Mat+Çimen</button>
+            <button class="seg-btn" data-surface="grass">Saf Çimen</button>
+            <button class="seg-btn" data-surface="brush">Çalılık</button>
+          </div>
+          <div class="seg-btns" id="lightBtns">
+            <button class="seg-btn active" data-light="day">☀ Gündüz</button>
+            <button class="seg-btn" data-light="cloudy">☁ Bulutlu</button>
+            <button class="seg-btn" data-light="dusk">🌇 Alakara.</button>
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>Çimen Yoğunluğu</span><span class="val" id="valGrass">85%</span></div>
+              <input type="range" id="rngGrass" min="0" max="100" step="5" value="85" />
+            </div>
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>Canlı Görünürlük Ölçeği</span><span class="val" id="valScale">2,2×</span></div>
+              <input type="range" id="rngScale" min="1.0" max="4.0" step="0.2" value="2.2" />
+            </div>
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>Optik Bulanıklık / Gürültü</span><span class="val" id="valBlur">0%</span></div>
+              <input type="range" id="rngBlur" min="0" max="100" step="5" value="0" />
+            </div>
+          </div>
+          <div class="toggle-row">
+            <span>CO₂ + 38 °C Çekim (Mata Yönelme)</span>
+            <label class="switch"><input type="checkbox" id="chkCo2" checked /><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <!-- Laser & AI Decision Settings -->
+        <div class="card">
+          <div class="card-title">
+            <span>AI Eşik &amp; Lazer Ayarları</span>
+            <span class="accent">445 nm</span>
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>Kene Karar Eşiği (t_high)</span><span class="val" id="valThresh">%74</span></div>
+              <input type="range" id="rngThresh" min="40" max="95" step="1" value="74" />
+            </div>
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>Lazer Gücü (445 nm)</span><span class="val" id="valPower">2,0 W</span></div>
+              <input type="range" id="rngPower" min="1.0" max="3.0" step="0.2" value="2.0" />
+            </div>
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>Simülasyon Hızı</span><span class="val" id="valSpeed">1,0×</span></div>
+              <input type="range" id="rngSpeed" min="0.25" max="2.5" step="0.25" value="1.0" />
+            </div>
+          </div>
+          <div class="toggle-row">
+            <span>Otomatik Lazer Atışı</span>
+            <label class="switch"><input type="checkbox" id="chkAutoFire" checked /><span class="slider"></span></label>
+          </div>
+          <div class="toggle-row">
+            <span>HUD Izgara &amp; Etiketler</span>
+            <label class="switch"><input type="checkbox" id="chkHud" checked /><span class="slider"></span></label>
+          </div>
+        </div>
+      </aside>
+
+      <!-- CENTER 3D VIEWPORT -->
+      <main class="viewport-wrap" id="viewportWrap">
+        <canvas id="webglCanvas"></canvas>
+        <canvas id="hudCanvas"></canvas>
+
+        <div class="vp-overlay-top">
+          <div class="hud-pill" id="hudStatusPill">
+            <span class="pulse-dot" id="hudStatusDot"></span>
+            <span id="hudStatusText">CM3 GENİŞ KAMERA · 1,0 m YÜKSEKLİK · 0,70 × 0,70 m MAT</span>
+          </div>
+          <div class="hud-pill" id="hudGalvoPill">
+            GALVO X: +0,0° · Y: +0,0° · ±19,3° SINIR
+          </div>
+        </div>
+
+        <div class="vp-overlay-bottom">
+          <div class="hud-pill" id="hudCoordPill">
+            OPTİK: 45° DİKROİK · 27° DİYAFRAM · CO₂ + 38 °C AKTİF
+          </div>
+
+          <!-- Manuel Onay Çubuğu (Otomatik Ateş kapalıyken görünür) -->
+          <div class="manual-fire-bar" id="manualFireBar">
+            <span style="font-family:var(--font-mono);font-size:11.5px;color:#ff9cb0" id="manualFireTxt">KENE KİLİTLİ · ATEŞ ONAYI?</span>
+            <button class="btn btn-danger on btn-sm" id="btnManualFire">⚡ 445 nm ATEŞLE</button>
+            <button class="btn btn-teal btn-sm" id="btnManualSkip">✓ BIRAK</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- RIGHT PANEL: HQ CAMERA + REAL RESNET18 AI TELEMETRY -->
+      <aside class="sidebar sidebar-right">
+        <!-- Coaxial HQ Close-Up + Real AI Diagnosis (Large HD Macro Monitor) -->
+        <div class="card">
+          <div class="card-title">
+            <span>Koaksiyel Yakın Kamera · HQ 50 mm (14 mm FOV)</span>
+            <span class="accent" id="inferMsTxt">-- ms</span>
+          </div>
+
+          <div class="hq-hero">
+            <div class="hq-frame" id="hqFrameBox">
+              <canvas id="hqCanvas" width="512" height="512"></canvas>
+              <img id="hqFilterImg" alt="İşlenmiş HQ Kırpıntısı" />
+              <div class="hq-reticle"></div>
+              <div class="hq-circle"></div>
+              <div class="hq-overlay-top">
+                <span class="hq-chip" id="targetMetaTxt">14 mm FOV · 0,031 mm/px</span>
+                <span class="hq-chip" id="hqBadgeOverlay">TARANIYOR</span>
+              </div>
+              <div class="hq-overlay-bot">
+                <span class="hq-species-big" id="hqSpeciesOverlay">Aday bekleniyor…</span>
+                <span class="verdict-sub" id="hqGenusOverlay">Cins: —</span>
+              </div>
+            </div>
+
+            <div class="hq-filter-tabs" id="hqFilterTabs">
+              <button class="hft active" data-f="rgb">RGB Makro</button>
+              <button class="hft" data-f="hog">HOG</button>
+              <button class="hft" data-f="edges">Canny</button>
+              <button class="hft" data-f="contour">Kontur</button>
+              <button class="hft" data-f="gray">Gri</button>
+            </div>
+
+            <div class="verdict-box">
+              <div class="verdict-head">
+                <div class="verdict-label" id="verdictLabel" style="color:var(--teal)">Aday taranıyor…</div>
+                <div class="verdict-sub" id="genusTxt">Gerçek: —</div>
+              </div>
+
+              <div class="prob-list">
+                <div class="prob-row">
+                  <span>Kene</span>
+                  <div class="prob-track">
+                    <div class="prob-fill" id="barKene" style="width:0%;background:var(--coral)"></div>
+                    <div class="thresh-tick" id="threshTick"></div>
+                  </div>
+                  <span id="valKene" style="font-family:var(--font-mono);text-align:right">0%</span>
+                </div>
+                <div class="prob-row">
+                  <span>Akar</span>
+                  <div class="prob-track"><div class="prob-fill" id="barMite" style="width:0%;background:var(--amber)"></div></div>
+                  <span id="valMite" style="font-family:var(--font-mono);text-align:right">0%</span>
+                </div>
+                <div class="prob-row">
+                  <span>Böcek</span>
+                  <div class="prob-track"><div class="prob-fill" id="barBug" style="width:0%;background:var(--teal)"></div></div>
+                  <span id="valBug" style="font-family:var(--font-mono);text-align:right">0%</span>
+                </div>
+                <div class="prob-row">
+                  <span>Alakasız</span>
+                  <div class="prob-track"><div class="prob-fill" id="barUnrel" style="width:0%;background:var(--violet)"></div></div>
+                  <span id="valUnrel" style="font-family:var(--font-mono);text-align:right">0%</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="morph-strip">
+              <div class="morph-cell"><div class="mk">KONTUR</div><div class="mv" id="mContours">—</div></div>
+              <div class="morph-cell"><div class="mk">EN/BOY</div><div class="mv" id="mAspect">—</div></div>
+              <div class="morph-cell"><div class="mk">YUVARLAKLIK</div><div class="mv" id="mCirc">—</div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 68 ms Decision Chain + Thermal Dose -->
+        <div class="card">
+          <div class="card-title">
+            <span>68 ms Karar Zinciri &amp; Termal Doz</span>
+            <span class="accent" id="pulseMetaTxt">0,10 J / darbe</span>
+          </div>
+          <div class="chain-pills">
+            <span class="pill" id="st0">1. Aday (CM3)</span>
+            <span class="pill" id="st1">2. Galvo (10 ms)</span>
+            <span class="pill" id="st2">3. HQ Kare (33 ms)</span>
+            <span class="pill" id="st3">4. ResNet18 AI</span>
+            <span class="pill" id="st4">5. 445 nm Atış</span>
+          </div>
+          <div class="thermal-box">
+            <div class="thermal-head">
+              <span style="color:var(--text-muted)">Hedef Sıcaklık (70 °C Eşik)</span>
+              <span id="thermalTxt" style="color:var(--amber)">25,0 °C · 0 / 0 darbe</span>
+            </div>
+            <div class="thermal-track"><div class="thermal-fill" id="thermalFill"></div></div>
+          </div>
+        </div>
+
+        <!-- Live Ground-Truth vs Real Model Confusion KPIs -->
+        <div class="card">
+          <div class="card-title">
+            <span>Gerçek Model Doğrulama Metrikleri</span>
+            <span class="accent" id="accPctTxt">Doğruluk: —</span>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi"><div class="kv" id="kpiTP" style="color:var(--coral)">0</div><div class="kk">TP Vurulan</div></div>
+            <div class="kpi"><div class="kv" id="kpiFN" style="color:var(--violet)">0</div><div class="kk">FN Kaçan</div></div>
+            <div class="kpi"><div class="kv" id="kpiTN" style="color:var(--teal)">0</div><div class="kk">TN Korunan</div></div>
+            <div class="kpi"><div class="kv" id="kpiFP" style="color:var(--amber)">0</div><div class="kk">FP Yanlış</div></div>
+          </div>
+        </div>
+
+        <!-- Event Log -->
+        <div class="card log-card">
+          <div class="card-title">
+            <span>Canlı Tespit &amp; Atış Günlüğü</span>
+            <span class="accent" id="totalPulsesTxt">0 darbe</span>
+          </div>
+          <div class="log-list" id="logList">
+            <div class="log-item skip"><span>0.0s</span><span>3B optik simülatör başlatılıyor…</span></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="/static/sim3d.js"></script>
+</body>
+</html>
