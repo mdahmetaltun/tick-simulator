@@ -37,6 +37,7 @@
         <button class="cam-btn active" data-cam="cm3">CM3 Geniş Kamera</button>
         <button class="cam-btn" data-cam="orbit">3B Saha (Orbit)</button>
         <button class="cam-btn" data-cam="hq">HQ Yakın (50 mm)</button>
+        <button class="cam-btn" id="btnViewer">3B İnceleme</button>
       </div>
 
       <div class="top-actions">
@@ -315,6 +316,49 @@
       </aside>
     </div>
   </div>
+
+  <!-- 3B ÖRNEK İNCELEME: her canlıyı büyük boyda gösterir -->
+  <section class="viewer3d" id="viewer3d" aria-label="3B örnek inceleme" hidden>
+    <nav class="viewer-list" id="viewerList" aria-label="Örnekler"></nav>
+    <div class="viewer-stage" id="viewerStage">
+      <canvas id="viewerCanvas" aria-label="Döndürülebilir 3B model"></canvas>
+      <div class="viewer-bar">
+        <div class="viewer-group" id="viewerViews" role="group" aria-label="Bakış yönü">
+          <button type="button" class="vbtn active" data-view="iso">Çapraz</button>
+          <button type="button" class="vbtn" data-view="top">Üst</button>
+          <button type="button" class="vbtn" data-view="side">Yan</button>
+          <button type="button" class="vbtn" data-view="front">Ön</button>
+          <button type="button" class="vbtn" data-view="back">Arka</button>
+        </div>
+        <div class="viewer-group" id="viewerMotion" role="group" aria-label="Hareket">
+          <button type="button" class="vbtn active" data-motion="idle">Dur</button>
+          <button type="button" class="vbtn" data-motion="walk">Yürü</button>
+          <button type="button" class="vbtn" data-motion="curl">Lazer etkisi</button>
+        </div>
+        <div class="viewer-group">
+          <button type="button" class="vbtn" id="viewerRotate" aria-pressed="false">Kendi dönsün</button>
+          <button type="button" class="vbtn" id="viewerBackdrop" aria-pressed="false">Açık zemin</button>
+        </div>
+      </div>
+      <p class="viewer-hint">Sürükle: döndür · Tekerlek: yakınlaş · Ok tuşları: sonraki örnek</p>
+    </div>
+    <aside class="viewer-info">
+      <button type="button" class="btn" id="viewerClose">Sahaya dön</button>
+      <h2 id="viewerName"></h2>
+      <p class="viewer-sub" id="viewerSub"></p>
+      <p id="viewerText"></p>
+      <dl>
+        <div><dt>Gerçek boy</dt><dd id="viewerSize"></dd></div>
+        <div><dt>Bacak sayısı</dt><dd id="viewerLegs"></dd></div>
+        <div><dt>Lazer kararı</dt><dd id="viewerFire"></dd></div>
+      </dl>
+      <figure>
+        <img id="viewerPhoto" alt="" />
+        <figcaption id="viewerCaption"></figcaption>
+      </figure>
+      <button type="button" class="btn btn-teal" id="viewerSpawn">Sahaya gönder</button>
+    </aside>
+  </section>
 
   <script type="module" src="/static/sim3d.js"></script>
 </body>

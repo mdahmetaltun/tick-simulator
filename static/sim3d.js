@@ -17,7 +17,9 @@ import {
   initBehaviorState,
   stepCreatureBiology,
 } from './creatures3d.js';
-import { preloadTickModel } from './tick_model.js';
+import { preloadTickModels } from './tick_model.js';
+import { preloadInsectModels } from './insect_models.js';
+import { createSpecimenViewer } from './specimen_viewer.js';
 
 // ============================================================================
 // KeneLazer 3B Fotogerçekçi Optik Kamera & Gerçek PyTorch ResNet18 Simülatörü
@@ -1111,6 +1113,12 @@ function renderSpecimenList() {
     img.className = 'spec-thumb';
     img.src = item.sprite_url;
     img.alt = item.name;
+    const thumb = document.createElement('button');
+    thumb.type = 'button';
+    thumb.className = 'spec-thumb-btn';
+    thumb.title = `${item.name}: 3B incele`;
+    thumb.appendChild(img);
+    thumb.addEventListener('click', () => viewer.open(item.id));
 
     const meta = document.createElement('div');
     meta.className = 'spec-meta';
@@ -1125,10 +1133,24 @@ function renderSpecimenList() {
       if (e) addLog(`Manuel eklendi: ${item.name} (${item.size_mm} mm)`, 'skip');
     });
 
-    row.append(chk, img, meta, btn);
+    row.append(chk, thumb, meta, btn);
     wrap.appendChild(row);
   }
 }
+
+// ---- 3B Örnek İnceleme Bölümü (açıkken saha simülasyonu bekler) ----
+const viewer = createSpecimenViewer({
+  getCatalog: () => catalog,
+  onSpawn: (spec) => {
+    if (spawnSpecimen(spec, false)) addLog(`Manuel eklendi: ${spec.name} (${spec.size_mm} mm)`, 'skip');
+  },
+  onToggle: (isOpen) => {
+    document.querySelectorAll('#camSwitcher .cam-btn').forEach(b => {
+      b.classList.toggle('active', isOpen ? b.id === 'btnViewer' : b.dataset.cam === state.camMode);
+    });
+  },
+});
+document.getElementById('btnViewer').addEventListener('click', () => viewer.open());
 
 // ---- Sahneye Tıklayarak Canlıya Kilitlenme ----
 const raycaster = new THREE.Raycaster();
@@ -1154,8 +1176,9 @@ webglCanvas.addEventListener('pointerdown', (ev) => {
 });
 
 function bindControls() {
-  document.querySelectorAll('#camSwitcher .cam-btn').forEach(btn => {
+  document.querySelectorAll('#camSwitcher [data-cam]').forEach(btn => {
     btn.addEventListener('click', () => {
+      viewer.close();
       state.camMode = btn.dataset.cam;
       document.querySelectorAll('#camSwitcher .cam-btn').forEach(b => b.classList.toggle('active', b === btn));
       orbitControls.enabled = state.camMode === 'orbit';
@@ -1379,9 +1402,8 @@ async function init() {
 
     const ticks = catalog.filter(s => s.category === 'tick');
     const others = catalog.filter(s => s.category !== 'tick');
-    for (const s of ticks) {
-      if (!s.id.startsWith('custom_')) preloadTickModel(s.id);
-    }
+    await preloadTickModels(ticks.map(s => s.id).filter(id => !id.startsWith('custom_')));
+    await preloadInsectModels();
     if (ticks[0]) spawnSpecimen(ticks[0], false);
     if (others[0]) spawnSpecimen(others[0], false);
     if (ticks[2]) spawnSpecimen(ticks[2], true);
@@ -1396,6 +1418,7 @@ async function init() {
     requestAnimationFrame(animate);
     const dt = Math.min(0.05, (nowMs - lastMs) / 1000);
     lastMs = nowMs;
+    if (viewer.isOpen()) return;
 
     if (!state.paused) {
       stepSimulation(dt);

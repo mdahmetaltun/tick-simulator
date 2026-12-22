@@ -1,9 +1,11 @@
 import * as THREE from './vendor/three.module.min.js';
 import { createTickModel } from './tick_model.js';
+import { createInsectModel, createLeafModel, hasInsectModel } from './insect_models.js';
 
 // ============================================================================
 // Fotogerçekçi 3B Eklemli Kene, Akar ve Böcek Motoru (creatures3d.js)
-// - Keneler: tek SkinnedMesh'lik prosedürel anatomik model (tick_model.js)
+// - Keneler: fotoğraf dokulu anatomik model (tick_model.js)
+// - Örümcek, karınca, uğur böceği, akar, yaprak (insect_models.js)
 // - 3 eklemli (Coxa → Femur → Tibia/Tarsus) 8 veya 6 adet gerçek 3B bacak
 // - Sıfır kaymalı mesafe-bağımlı Tetrapod (8 bacak) / Tripod (6 bacak) yürüyüşü
 // - Türe özgü biyolojik davranış: dur-kalk, Haller organı ön bacak yoklama
@@ -42,551 +44,51 @@ const shadowGeo = new THREE.PlaneGeometry(1.18, 1.24);
 shadowGeo.rotateX(-Math.PI / 2);
 shadowGeo.translate(0, 0.03, 0); // dalgalı kumaşın altında kalmasın
 
-// ---- Bantlı Bacak Dokusu (Hyalomma turuncu-krem şeritli bacaklar vb.) ----
-function createBandedLegTexture(baseHex, bandHex, hasBands = true) {
-  const key = `leg_${baseHex}_${bandHex}_${hasBands}`;
-  if (texCache.has(key)) return texCache.get(key);
-  const c = document.createElement('canvas');
-  c.width = 64; c.height = 128;
-  const x = c.getContext('2d');
-  x.fillStyle = baseHex;
-  x.fillRect(0, 0, 64, 128);
-  if (hasBands) {
-    // Eklem uçlarında karakteristik açık krem/kehribar şeritler
-    const gradTop = x.createLinearGradient(0, 0, 0, 26);
-    gradTop.addColorStop(0, bandHex);
-    gradTop.addColorStop(1, baseHex);
-    x.fillStyle = gradTop;
-    x.fillRect(0, 0, 64, 26);
-
-    const gradBot = x.createLinearGradient(0, 100, 0, 128);
-    gradBot.addColorStop(0, baseHex);
-    gradBot.addColorStop(1, bandHex);
-    x.fillStyle = gradBot;
-    x.fillRect(0, 100, 64, 28);
-  }
-  // İnce kitin parıltı ve kıl dokusu
-  x.fillStyle = 'rgba(255,255,255,0.12)';
-  x.fillRect(14, 0, 10, 128);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  texCache.set(key, t);
-  return t;
-}
-
-// ---- Uğur Böceği 7 Noktalı Parlak Kırmızı Kanat (Elytra) Dokusu ----
-function createLadybugElytraTexture() {
-  const key = 'ladybug_elytra';
-  if (texCache.has(key)) return texCache.get(key);
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 512;
-  const x = c.getContext('2d');
-
-  const g = x.createRadialGradient(256, 220, 30, 256, 256, 270);
-  g.addColorStop(0, '#eb2f1e');
-  g.addColorStop(0.75, '#cc1c10');
-  g.addColorStop(1, '#7c0f08');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 512, 512);
-
-  // Orta kanat birleşim çizgisi
-  x.strokeStyle = '#141418';
-  x.lineWidth = 7;
-  x.beginPath(); x.moveTo(256, 0); x.lineTo(256, 512); x.stroke();
-
-  // 7 klasik siyah benek (Coccinella septempunctata)
-  x.fillStyle = '#14151a';
-  const spots = [
-    [256, 84, 34, 30],   // ön orta benek
-    [162, 175, 32, 28], [350, 175, 32, 28],
-    [118, 295, 30, 26], [394, 295, 30, 26],
-    [188, 376, 30, 26], [324, 376, 30, 26],
-  ];
-  for (const [sx, sy, rx, ry] of spots) {
-    x.beginPath();
-    x.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
-    x.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  texCache.set(key, t);
-  return t;
-}
-
-// ---- Üstten Planar UV'li 3B Hacimli Dorsal Gövde Geometrisi ----
-// Kafa -Z yönünde, kuyruk +Z yönünde; gerçek makro fotoğraf tam ovale oturur!
-function createDorsalBodyGeometry(rx, ry, rz, teardrop = 0.14, flatBelly = 0.45) {
-  const geo = new THREE.SphereGeometry(1, 28, 20);
-  const pos = geo.attributes.position;
-  const uv = geo.attributes.uv;
-
-  for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i);
-    let y = pos.getY(i);
-    let z = pos.getZ(i);
-
-    // Ön taraf (z < 0) hafif daralan damla (teardrop) kene formu
-    const widthMod = 1.0 + z * teardrop;
-    const fx = x * rx * widthMod;
-    // Alt karın (y < 0) daha düz, üst sırt (y > 0) bombeli
-    const fy = y >= 0 ? y * ry : y * ry * flatBelly;
-    const fz = z * rz;
-
-    pos.setXYZ(i, fx, fy, fz);
-
-    // Üstten planar UV projeksiyonu: u ∈ [0.06..0.94], v ∈ [0.06..0.94]
-    // (Fotoğrafın kenarlarındaki olası dış pikselleri kesinlikle kırpar!)
-    const u = 0.5 + (x * 0.44);
-    const v = 0.5 - (z * 0.44);
-    uv.setXY(i, u, v);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-// ---- 3 Eklemli Gerçek 3B Eklembacaklı Bacağı (Coxa → Femur → Tibia → Tarsus) ----
-function createArticulatedLeg(side, cfg, mat) {
-  // side: -1 (sol) veya +1 (sağ)
-  const coxaPivot = new THREE.Group();
-  coxaPivot.position.set(side * cfg.attachX, cfg.attachY, cfg.attachZ);
-
-  // Coxa eklem topu
-  const coxaMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(cfg.radius * 1.35, 8, 6),
-    mat
-  );
-  coxaPivot.add(coxaMesh);
-
-  // Femur (yukarı ve dışa açılan güçlü ilk segment)
-  const femurPivot = new THREE.Group();
-  coxaPivot.add(femurPivot);
-
-  const fLen = cfg.femurLen;
-  const femurGeo = new THREE.CylinderGeometry(cfg.radius * 0.88, cfg.radius * 1.18, fLen, 8);
-  femurGeo.rotateZ(-side * Math.PI / 2);
-  femurGeo.translate(side * fLen / 2, 0, 0);
-  const femurMesh = new THREE.Mesh(femurGeo, mat);
-  femurMesh.castShadow = true;
-  femurPivot.add(femurMesh);
-
-  // Diz (Genu) eklemi + Tibia (dışa-aşağı yay çizen ikinci segment)
-  const tibiaPivot = new THREE.Group();
-  tibiaPivot.position.set(side * fLen, 0, 0);
-  femurPivot.add(tibiaPivot);
-
-  const kneeMesh = new THREE.Mesh(new THREE.SphereGeometry(cfg.radius * 0.92, 7, 5), mat);
-  tibiaPivot.add(kneeMesh);
-
-  const tLen = cfg.tibiaLen;
-  const tibiaGeo = new THREE.CylinderGeometry(cfg.radius * 0.65, cfg.radius * 0.88, tLen, 8);
-  tibiaGeo.rotateZ(-side * Math.PI / 2);
-  tibiaGeo.translate(side * tLen / 2, 0, 0);
-  const tibiaMesh = new THREE.Mesh(tibiaGeo, mat);
-  tibiaMesh.castShadow = true;
-  tibiaPivot.add(tibiaMesh);
-
-  // Tarsus + Pençe ucu (yere basan son segment)
-  const tarsusPivot = new THREE.Group();
-  tarsusPivot.position.set(side * tLen, 0, 0);
-  tibiaPivot.add(tarsusPivot);
-
-  const taLen = cfg.tarsusLen;
-  const tarsusGeo = new THREE.CylinderGeometry(cfg.radius * 0.25, cfg.radius * 0.62, taLen, 7);
-  tarsusGeo.rotateZ(-side * Math.PI / 2);
-  tarsusGeo.translate(side * taLen / 2, 0, 0);
-  const tarsusMesh = new THREE.Mesh(tarsusGeo, mat);
-  tarsusMesh.castShadow = true;
-  tarsusPivot.add(tarsusMesh);
-
-  return {
-    side,
-    pairIdx: cfg.pairIdx,
-    groupPhase: cfg.groupPhase, // 0 veya Math.PI (alternatif tetrapod/tripod)
-    baseYaw: side * cfg.baseYaw,
-    baseFemurZ: side * cfg.baseFemurZ,
-    baseTibiaZ: side * cfg.baseTibiaZ,
-    baseTarsusZ: side * cfg.baseTarsusZ,
-    yawAmp: cfg.yawAmp,
-    liftAmp: cfg.liftAmp,
-    isFrontSensor: !!cfg.isFrontSensor,
-    coxaPivot,
-    femurPivot,
-    tibiaPivot,
-    tarsusPivot,
-  };
-}
-
-// ============================================================================
-// TÜR BAZLI 3B ANATOMİK İNŞACILAR
-// ============================================================================
-
-// Kene: gerçek anatomik geometri + iskelet (bkz. tick_model.js)
-function buildArticulatedTick(spec) {
+// Kene, örümcek, karınca, uğur böceği ve akar: tek SkinnedMesh'lik modeller
+// (bkz. tick_model.js, insect_models.js). texSize yakın incelemede büyütülür.
+function buildSkinnedCreature(model, gaitType) {
   const root = new THREE.Group();
   const bodyRig = new THREE.Group();
   root.add(bodyRig);
-
-  const tick = createTickModel(spec.id);
-  bodyRig.add(tick.mesh, tick.hitMesh);
+  bodyRig.add(model.mesh, model.hitMesh);
 
   // Gövde altındaki yumuşak temas gölgesi (bacak gölgeleri gerçek gölge haritasından gelir)
   const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
   const shadow = new THREE.Mesh(shadowGeo, shadowMat);
-  shadow.scale.set(tick.footprint[0] * 1.9, 1, tick.footprint[1] * 1.45);
+  shadow.scale.set(model.footprint[0] * 1.9, 1, model.footprint[1] * 1.45);
   shadow.position.y = 0.004;
   root.add(shadow);
 
   return {
     root,
     bodyRig,
-    hitMesh: tick.hitMesh,
-    tintMaterials: [tick.material],
-    legs: tick.legs,
-    antennae: [],
-    gaitType: 'tick',
+    hitMesh: model.hitMesh,
+    tintMaterials: [model.material],
+    legs: model.legs,
+    antennae: model.antennae,
+    gaitType,
     baseBodyY: 0,
     curlDrop: 0.03,
-    dispose() { tick.dispose(); shadowMat.dispose(); },
+    dispose() { model.dispose(); shadowMat.dispose(); },
   };
 }
 
-function buildArticulatedLadybug() {
+function build3DDryLeaf() {
   const root = new THREE.Group();
   const bodyRig = new THREE.Group();
-  bodyRig.position.y = 0.065;
   root.add(bodyRig);
-
-  const elytraMat = new THREE.MeshPhysicalMaterial({
-    map: createLadybugElytraTexture(),
-    roughness: 0.14,
-    metalness: 0.04,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-  });
-  const blackMat = new THREE.MeshPhysicalMaterial({
-    color: 0x16181f,
-    roughness: 0.25,
-    clearcoat: 0.75,
-  });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f4ec, roughness: 0.4 });
-
-  // Yarım küre kubbeli parlak kırmızı elytra
-  const domeGeo = createDorsalBodyGeometry(0.32, 0.25, 0.36, 0.04, 0.18);
-  const domeMesh = new THREE.Mesh(domeGeo, elytraMat);
-  domeMesh.position.z = 0.04;
-  domeMesh.castShadow = true;
-  bodyRig.add(domeMesh);
-
-  // Siyah Pronotum + 2 beyaz yanak lekesi + Kafa
-  const pronotum = new THREE.Mesh(createDorsalBodyGeometry(0.22, 0.14, 0.13, 0.05, 0.25), blackMat);
-  pronotum.position.set(0, 0.01, -0.26);
-  pronotum.castShadow = true;
-  bodyRig.add(pronotum);
-
-  for (const sd of [-1, 1]) {
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), whiteMat);
-    cheek.scale.set(1.0, 0.55, 0.85);
-    cheek.position.set(sd * 0.14, 0.06, -0.28);
-    bodyRig.add(cheek);
-  }
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.10, 14, 10), blackMat);
-  head.scale.set(1.1, 0.72, 0.8);
-  head.position.set(0, 0.01, -0.37);
-  bodyRig.add(head);
-
-  // 2 Küçük Hareketli Anten
-  const antennae = [];
-  for (const sd of [-1, 1]) {
-    const piv = new THREE.Group();
-    piv.position.set(sd * 0.055, 0.01, -0.43);
-    const ant = new THREE.Mesh(new THREE.CapsuleGeometry(0.010, 0.09, 4, 6), blackMat);
-    ant.rotation.x = Math.PI / 2 - 0.2;
-    ant.rotation.z = -sd * 0.35;
-    ant.position.set(sd * 0.022, 0.01, -0.045);
-    piv.add(ant);
-    bodyRig.add(piv);
-    antennae.push({ pivot: piv, side: sd });
-  }
-
-  // 6 Eklemli Bacak (Tripod yürüyüşü)
-  const legs = [];
-  const pairs = [
-    { attachX: 0.20, attachY: -0.02, attachZ: -0.20, femurLen: 0.14, tibiaLen: 0.13, tarsusLen: 0.08, radius: 0.016, baseYaw: 0.52, baseFemurZ: 0.18, baseTibiaZ: -0.62, baseTarsusZ: -0.2, yawAmp: 0.24, liftAmp: 0.18 },
-    { attachX: 0.25, attachY: -0.02, attachZ: 0.02, femurLen: 0.15, tibiaLen: 0.14, tarsusLen: 0.08, radius: 0.016, baseYaw: 0.0, baseFemurZ: 0.18, baseTibiaZ: -0.62, baseTarsusZ: -0.2, yawAmp: 0.24, liftAmp: 0.18 },
-    { attachX: 0.22, attachY: -0.02, attachZ: 0.22, femurLen: 0.16, tibiaLen: 0.15, tarsusLen: 0.09, radius: 0.016, baseYaw: -0.52, baseFemurZ: 0.18, baseTibiaZ: -0.62, baseTarsusZ: -0.2, yawAmp: 0.24, liftAmp: 0.18 },
-  ];
-  pairs.forEach((ps, pIdx) => {
-    for (const side of [-1, 1]) {
-      const isA = (pIdx % 2 === 0 && side === -1) || (pIdx % 2 === 1 && side === 1);
-      const leg = createArticulatedLeg(side, { ...ps, pairIdx: pIdx, groupPhase: isA ? 0 : Math.PI }, blackMat);
-      bodyRig.add(leg.coxaPivot);
-      legs.push(leg);
-    }
-  });
-
-  const shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
-  shadow.position.y = 0.005;
-  root.add(shadow);
-
-  return {
-    root,
-    bodyRig,
-    hitMesh: domeMesh,
-    tintMaterials: [elytraMat, blackMat],
-    legs,
-    antennae,
-    gaitType: 'ladybug',
-    baseBodyY: 0.065,
-  };
-}
-
-function buildArticulatedSpider() {
-  const root = new THREE.Group();
-  const bodyRig = new THREE.Group();
-  bodyRig.position.y = 0.125; // Uzun kemerli örümcek bacakları üzerinde yüksek duruş!
-  root.add(bodyRig);
-
-  const spMat = new THREE.MeshStandardMaterial({
-    map: loadTex('/static/specimens/bodies/garden_spider_albedo.jpg', true),
-    normalMap: loadTex('/static/specimens/bodies/garden_spider_normal.jpg', false),
-    roughness: 0.78,
-    metalness: 0.02,
-  });
-  const legMat = new THREE.MeshStandardMaterial({
-    map: createBandedLegTexture('#574b39', '#2b241b', true),
-    roughness: 0.74,
-  });
-  const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x050508, roughness: 0.05, clearcoat: 1.0 });
-
-  // Abdomen (Opisthosoma) + Prosoma (Cephalothorax)
-  const abdomen = new THREE.Mesh(createDorsalBodyGeometry(0.165, 0.135, 0.23, 0.08, 0.75), spMat);
-  abdomen.position.set(0, 0.02, 0.21);
-  abdomen.castShadow = true;
-
-  const prosoma = new THREE.Mesh(createDorsalBodyGeometry(0.135, 0.105, 0.165, 0.10, 0.65), spMat);
-  prosoma.position.set(0, 0.005, -0.11);
-  prosoma.castShadow = true;
-  bodyRig.add(abdomen, prosoma);
-
-  // 4 Parlak Siyah Örümcek Gözü + 2 Pedipalp
-  for (const ex of [-0.042, -0.015, 0.015, 0.042]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(Math.abs(ex) < 0.02 ? 0.018 : 0.012, 8, 6), eyeMat);
-    eye.position.set(ex, 0.032, -0.258);
-    bodyRig.add(eye);
-  }
-
-  const pedipalps = [];
-  for (const sd of [-1, 1]) {
-    const piv = new THREE.Group();
-    piv.position.set(sd * 0.06, -0.01, -0.24);
-    const pp = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.12, 4, 6), legMat);
-    pp.rotation.x = Math.PI / 2 + 0.28;
-    pp.position.set(sd * 0.02, -0.02, -0.06);
-    piv.add(pp);
-    bodyRig.add(piv);
-    pedipalps.push({ pivot: piv, side: sd });
-  }
-
-  // 8 Uzun Yüksek Kemerli Örümcek Bacağı!
-  const legs = [];
-  const pairs = [
-    { attachX: 0.10, attachY: -0.01, attachZ: -0.19, femurLen: 0.28, tibiaLen: 0.29, tarsusLen: 0.17, radius: 0.016, baseYaw: 0.78, baseFemurZ: 0.56, baseTibiaZ: -0.96, baseTarsusZ: -0.26, yawAmp: 0.30, liftAmp: 0.30 },
-    { attachX: 0.115, attachY: -0.01, attachZ: -0.12, femurLen: 0.26, tibiaLen: 0.27, tarsusLen: 0.16, radius: 0.015, baseYaw: 0.28, baseFemurZ: 0.54, baseTibiaZ: -0.96, baseTarsusZ: -0.26, yawAmp: 0.28, liftAmp: 0.28 },
-    { attachX: 0.115, attachY: -0.01, attachZ: -0.05, femurLen: 0.25, tibiaLen: 0.26, tarsusLen: 0.16, radius: 0.015, baseYaw: -0.25, baseFemurZ: 0.54, baseTibiaZ: -0.96, baseTarsusZ: -0.26, yawAmp: 0.28, liftAmp: 0.28 },
-    { attachX: 0.10, attachY: -0.01, attachZ: 0.02, femurLen: 0.31, tibiaLen: 0.32, tarsusLen: 0.18, radius: 0.016, baseYaw: -0.82, baseFemurZ: 0.58, baseTibiaZ: -0.98, baseTarsusZ: -0.24, yawAmp: 0.30, liftAmp: 0.30 },
-  ];
-  pairs.forEach((ps, pIdx) => {
-    for (const side of [-1, 1]) {
-      const isA = (pIdx % 2 === 0 && side === -1) || (pIdx % 2 === 1 && side === 1);
-      const leg = createArticulatedLeg(side, { ...ps, pairIdx: pIdx, groupPhase: isA ? 0 : Math.PI }, legMat);
-      bodyRig.add(leg.coxaPivot);
-      legs.push(leg);
-    }
-  });
-
-  const shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
-  shadow.scale.set(1.25, 1.25, 1.25);
-  shadow.position.y = 0.005;
-  root.add(shadow);
-
-  return {
-    root,
-    bodyRig,
-    hitMesh: abdomen,
-    tintMaterials: [spMat, legMat],
-    legs,
-    antennae: pedipalps,
-    gaitType: 'spider',
-    baseBodyY: 0.125,
-  };
-}
-
-function buildArticulatedAnt() {
-  const root = new THREE.Group();
-  const bodyRig = new THREE.Group();
-  bodyRig.position.y = 0.095;
-  root.add(bodyRig);
-
-  const darkMat = new THREE.MeshPhysicalMaterial({ color: 0x261510, roughness: 0.26, clearcoat: 0.72 });
-  const thoraxMat = new THREE.MeshPhysicalMaterial({ color: 0x7c2d16, roughness: 0.32, clearcoat: 0.55 });
-
-  // 3 Segmentli Karınca Gövdesi (Kafa + Kızıl Göğüs + Parlak Siyah Karın)
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 10), darkMat);
-  head.scale.set(0.95, 0.78, 1.15);
-  head.position.set(0, 0.015, -0.28);
-  head.castShadow = true;
-
-  const thorax = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.16, 6, 10), thoraxMat);
-  thorax.rotation.x = Math.PI / 2;
-  thorax.position.set(0, 0.01, -0.05);
-  thorax.castShadow = true;
-
-  const gaster = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 12), darkMat);
-  gaster.scale.set(0.92, 0.82, 1.38);
-  gaster.position.set(0, 0.025, 0.24);
-  gaster.castShadow = true;
-
-  bodyRig.add(head, thorax, gaster);
-
-  // 2 Dirsekli Hareketli Karınca Anteni
-  const antennae = [];
-  for (const sd of [-1, 1]) {
-    const piv = new THREE.Group();
-    piv.position.set(sd * 0.04, 0.02, -0.35);
-    const scape = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.11, 4, 6), darkMat);
-    scape.rotation.x = Math.PI / 2 - 0.35;
-    scape.rotation.z = -sd * 0.55;
-    scape.position.set(sd * 0.045, 0.02, -0.045);
-    const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.11, 4, 6), darkMat);
-    tip.rotation.x = Math.PI / 2 + 0.15;
-    tip.rotation.z = -sd * 0.15;
-    tip.position.set(sd * 0.095, 0.025, -0.13);
-    piv.add(scape, tip);
-    bodyRig.add(piv);
-    antennae.push({ pivot: piv, side: sd });
-  }
-
-  // 6 Hızlı Tripod Karınca Bacağı
-  const legs = [];
-  const pairs = [
-    { attachX: 0.055, attachY: -0.015, attachZ: -0.12, femurLen: 0.16, tibiaLen: 0.17, tarsusLen: 0.10, radius: 0.012, baseYaw: 0.65, baseFemurZ: 0.42, baseTibiaZ: -0.84, baseTarsusZ: -0.22, yawAmp: 0.34, liftAmp: 0.26 },
-    { attachX: 0.058, attachY: -0.015, attachZ: -0.04, femurLen: 0.17, tibiaLen: 0.18, tarsusLen: 0.10, radius: 0.012, baseYaw: 0.02, baseFemurZ: 0.42, baseTibiaZ: -0.84, baseTarsusZ: -0.22, yawAmp: 0.34, liftAmp: 0.26 },
-    { attachX: 0.055, attachY: -0.015, attachZ: 0.04, femurLen: 0.20, tibiaLen: 0.22, tarsusLen: 0.12, radius: 0.012, baseYaw: -0.68, baseFemurZ: 0.44, baseTibiaZ: -0.86, baseTarsusZ: -0.22, yawAmp: 0.36, liftAmp: 0.26 },
-  ];
-  pairs.forEach((ps, pIdx) => {
-    for (const side of [-1, 1]) {
-      const isA = (pIdx % 2 === 0 && side === -1) || (pIdx % 2 === 1 && side === 1);
-      const leg = createArticulatedLeg(side, { ...ps, pairIdx: pIdx, groupPhase: isA ? 0 : Math.PI }, thoraxMat);
-      bodyRig.add(leg.coxaPivot);
-      legs.push(leg);
-    }
-  });
-
-  const shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
-  shadow.position.y = 0.005;
-  root.add(shadow);
-
-  return {
-    root,
-    bodyRig,
-    hitMesh: gaster,
-    tintMaterials: [darkMat, thoraxMat],
-    legs,
-    antennae,
-    gaitType: 'ant',
-    baseBodyY: 0.095,
-  };
-}
-
-function buildArticulatedMite() {
-  const root = new THREE.Group();
-  const bodyRig = new THREE.Group();
-  bodyRig.position.y = 0.07;
-  root.add(bodyRig);
-
-  const miteMat = new THREE.MeshStandardMaterial({
-    map: loadTex('/static/specimens/bodies/velvet_mite_albedo.jpg', true),
-    normalMap: loadTex('/static/specimens/bodies/velvet_mite_normal.jpg', false),
-    roughness: 0.88, // Kadife doku (parlak değil!)
-    metalness: 0.0,
-  });
-  const legMat = new THREE.MeshStandardMaterial({ color: 0xc9241b, roughness: 0.82 });
-
-  const bodyMesh = new THREE.Mesh(createDorsalBodyGeometry(0.27, 0.19, 0.34, 0.12, 0.55), miteMat);
-  bodyMesh.castShadow = true;
-  bodyRig.add(bodyMesh);
-
-  const legs = [];
-  const pairs = [
-    { attachX: 0.20, attachY: -0.02, attachZ: -0.22, femurLen: 0.15, tibiaLen: 0.14, tarsusLen: 0.09, radius: 0.017, baseYaw: 0.72, baseFemurZ: 0.24, baseTibiaZ: -0.62, baseTarsusZ: -0.2, yawAmp: 0.26, liftAmp: 0.22, isFrontSensor: true },
-    { attachX: 0.24, attachY: -0.02, attachZ: -0.08, femurLen: 0.14, tibiaLen: 0.13, tarsusLen: 0.08, radius: 0.016, baseYaw: 0.22, baseFemurZ: 0.22, baseTibiaZ: -0.62, baseTarsusZ: -0.2, yawAmp: 0.24, liftAmp: 0.20 },
-    { attachX: 0.24, attachY: -0.02, attachZ: 0.08, femurLen: 0.14, tibiaLen: 0.13, tarsusLen: 0.08, radius: 0.016, baseYaw: -0.26, baseFemurZ: 0.22, baseTibiaZ: -0.62, baseTarsusZ: -0.2, yawAmp: 0.24, liftAmp: 0.20 },
-    { attachX: 0.20, attachY: -0.02, attachZ: 0.22, femurLen: 0.15, tibiaLen: 0.14, tarsusLen: 0.09, radius: 0.016, baseYaw: -0.72, baseFemurZ: 0.24, baseTibiaZ: -0.62, baseTarsusZ: -0.2, yawAmp: 0.26, liftAmp: 0.20 },
-  ];
-  pairs.forEach((ps, pIdx) => {
-    for (const side of [-1, 1]) {
-      const isA = (pIdx % 2 === 0 && side === -1) || (pIdx % 2 === 1 && side === 1);
-      const leg = createArticulatedLeg(side, { ...ps, pairIdx: pIdx, groupPhase: isA ? 0 : Math.PI }, legMat);
-      bodyRig.add(leg.coxaPivot);
-      legs.push(leg);
-    }
-  });
-
-  const shadow = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
-  shadow.position.y = 0.005;
-  root.add(shadow);
-
-  return {
-    root,
-    bodyRig,
-    hitMesh: bodyMesh,
-    tintMaterials: [miteMat, legMat],
-    legs,
-    antennae: [],
-    gaitType: 'mite',
-    baseBodyY: 0.07,
-  };
-}
-
-function build3DDryLeaf(spec) {
-  const root = new THREE.Group();
-  const bodyRig = new THREE.Group();
-  bodyRig.position.y = 0.06; // kıvrık kenar (en alt -0.035) kumaşa gömülmesin
-  root.add(bodyRig);
-
-  const geo = new THREE.PlaneGeometry(0.85, 0.95, 10, 10);
-  geo.rotateX(-Math.PI / 2);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i);
-    // Kuru yaprağın doğal kenar kıvrımı
-    p.setY(i, (x * x) * 0.42 + Math.sin(z * 4.5) * 0.035);
-  }
-  geo.computeVertexNormals();
-
-  const mat = new THREE.MeshStandardMaterial({
-    map: loadTex(spec.sprite_url, true),
-    transparent: true,
-    alphaTest: 0.2,
-    roughness: 0.92,
-    side: THREE.DoubleSide,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  const { mesh, material } = createLeafModel();
   bodyRig.add(mesh);
-
   return {
     root,
     bodyRig,
     hitMesh: mesh,
-    tintMaterials: [mat],
+    tintMaterials: [material],
     legs: [],
     antennae: [],
     gaitType: 'debris',
-    baseBodyY: 0.06,
+    baseBodyY: 0,
+    dispose() { material.dispose(); },
   };
 }
 
@@ -635,14 +137,14 @@ function buildCustomPhotoCreature(spec) {
 }
 
 // ---- Ana Fabrika Fonksiyonu ----
-export function createCreatureRig(spec) {
+export function createCreatureRig(spec, texSize = 512) {
   if (spec.id && spec.id.startsWith('custom_')) return buildCustomPhotoCreature(spec);
-  if (spec.category === 'tick') return buildArticulatedTick(spec);
-  if (spec.category === 'mite') return buildArticulatedMite();
-  if (spec.category === 'debris') return build3DDryLeaf(spec);
-  if (spec.id === 'ladybug_insect') return buildArticulatedLadybug();
-  if (spec.id === 'garden_spider') return buildArticulatedSpider();
-  if (spec.id === 'field_ant') return buildArticulatedAnt();
+  if (spec.category === 'tick') return buildSkinnedCreature(createTickModel(spec.id, texSize), 'tick');
+  if (hasInsectModel(spec.id)) {
+    const model = createInsectModel(spec.id, texSize);
+    return buildSkinnedCreature(model, model.gait);
+  }
+  if (spec.category === 'debris') return build3DDryLeaf();
   return buildCustomPhotoCreature(spec);
 }
 
@@ -804,7 +306,8 @@ function applyLegKinematics(entity, normSpeed, simTime, twitching = false) {
     // Kenelerde duraklama anında Ön Çift-1 bacaklarla Haller organı CO₂/ısı yoklama (questing)!
     if (isQuesting && leg.isFrontSensor) {
       const qWave = Math.sin(entity.questTime * 6.5 + (leg.side > 0 ? 1.1 : 0));
-      yaw += leg.side * (0.28 + qWave * 0.16);
+      // Kenenin ön bacağı zaten öne kıvrıktır; fazladan öne dönerse başın önünde çaprazlaşır
+      yaw += leg.side * ((rig.gaitType === 'tick' ? -0.10 : 0.28) + qWave * 0.16);
       femurZ += leg.side * (0.48 + qWave * 0.22);
       tibiaZ += leg.side * (0.28 + qWave * 0.14);
     }
