@@ -252,7 +252,7 @@ function updateCo2Puffs(dt) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0x19e3c8,
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.08,
         depthWrite: false,
         side: THREE.DoubleSide,
       });
@@ -268,7 +268,7 @@ function updateCo2Puffs(dt) {
     const u = p.age / p.maxAge;
     const sc = 1 + u * 11;
     p.mesh.scale.set(sc, 1, sc);
-    p.mesh.material.opacity = (1 - u) * 0.14;
+    p.mesh.material.opacity = (1 - u) * 0.07;
     if (p.age >= p.maxAge) {
       scene.remove(p.mesh);
       p.mesh.material.dispose();
@@ -320,6 +320,7 @@ function spawnSpecimen(spec, fromEdge = true) {
     x,
     z,
     ang,
+    sizeVar: 0.88 + Math.random() * 0.24,   // bireyler arası doğal boy farkı
     speedM: ((spec.speed_mm_s || 6.0) / 1000.0) * 3.8,
     state: 'new',
     aiResult: null,
@@ -346,7 +347,7 @@ function spawnSpecimen(spec, fromEdge = true) {
 }
 
 function updateEntityScale(e) {
-  const worldSize = (e.spec.size_mm / 1000.0) * state.scaleBoost * 2.45;
+  const worldSize = (e.spec.size_mm / 1000.0) * state.scaleBoost * 2.45 * (e.sizeVar || 1);
   e.worldSize = worldSize;
   e.group.scale.set(worldSize, worldSize, worldSize);
 }

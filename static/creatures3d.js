@@ -273,9 +273,22 @@ export function stepCreatureBiology(entity, dt, simTime, co2On, isScanning, isFi
 
   const normSpeed = Math.min(1, entity.curSpeed / Math.max(0.005, entity.speedM));
   rig.root.position.set(entity.x, getSurfaceYFn(entity.x, entity.z), entity.z);
-  rig.root.rotation.y = entity.ang + Math.PI;
+  settleOnSlope(rig.root, entity, getSurfaceYFn);
 
   applyLegKinematics(entity, normSpeed, simTime, false);
+}
+
+// Gövdeyi bastığı yüzeyin eğimine yatırır (mat dalgası, toprak tümseği)
+const _up = new THREE.Vector3(), _tilt = new THREE.Quaternion(), _yaw = new THREE.Quaternion();
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+function settleOnSlope(root, e, surfaceY) {
+  const d = Math.max(0.004, (e.worldSize || 0.02) * 0.4);
+  _up.set(
+    surfaceY(e.x - d, e.z) - surfaceY(e.x + d, e.z), 2 * d,
+    surfaceY(e.x, e.z - d) - surfaceY(e.x, e.z + d),
+  ).normalize();
+  _tilt.setFromUnitVectors(Y_AXIS, _up);
+  root.quaternion.copy(_tilt).multiply(_yaw.setFromAxisAngle(Y_AXIS, e.ang + Math.PI));
 }
 
 function applyLegKinematics(entity, normSpeed, simTime, twitching = false) {
