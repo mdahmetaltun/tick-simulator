@@ -9,6 +9,7 @@ import {
   MAT_HALF,
   HEAD_HEIGHT,
   getTerrainHeight,
+  getMatHeight,
   createPhotorealisticEnvironment,
 } from './meadow_scene.js';
 import {
@@ -16,6 +17,7 @@ import {
   initBehaviorState,
   stepCreatureBiology,
 } from './creatures3d.js';
+import { preloadTickModel } from './tick_model.js';
 
 // ============================================================================
 // KeneLazer 3B Fotogerçekçi Optik Kamera & Gerçek PyTorch ResNet18 Simülatörü
@@ -280,7 +282,7 @@ function updateCo2Puffs(dt) {
 function getSurfaceY(x, z) {
   const base = getTerrainHeight(x, z);
   if (state.surface === 'mat' && Math.abs(x) <= MAT_HALF && Math.abs(z) <= MAT_HALF) {
-    return base + 0.0046;
+    return base + getMatHeight(x, z) + 0.0002;
   }
   return base + 0.0025;
 }
@@ -334,6 +336,7 @@ function spawnSpecimen(spec, fromEdge = true) {
     if (oldIdx >= 0) {
       const [removed] = entities.splice(oldIdx, 1);
       scene.remove(removed.group);
+      removed.rig.dispose?.();
     }
   }
   updateActiveCount();
@@ -1176,7 +1179,10 @@ function bindControls() {
     e.target.textContent = state.paused ? '▶ Devam Et' : '⏸ Duraklat';
   });
   document.getElementById('btnReset').addEventListener('click', () => {
-    for (const e of entities) scene.remove(e.group);
+    for (const e of entities) {
+      scene.remove(e.group);
+      e.rig.dispose?.();
+    }
     entities.length = 0;
     activeTarget = null;
     chainStage = 'idle';
@@ -1373,6 +1379,9 @@ async function init() {
 
     const ticks = catalog.filter(s => s.category === 'tick');
     const others = catalog.filter(s => s.category !== 'tick');
+    for (const s of ticks) {
+      if (!s.id.startsWith('custom_')) preloadTickModel(s.id);
+    }
     if (ticks[0]) spawnSpecimen(ticks[0], false);
     if (others[0]) spawnSpecimen(others[0], false);
     if (ticks[2]) spawnSpecimen(ticks[2], true);

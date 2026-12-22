@@ -1,9 +1,9 @@
 import * as THREE from './vendor/three.module.min.js';
+import { createTickModel } from './tick_model.js';
 
 // ============================================================================
 // Fotogerçekçi 3B Eklemli Kene, Akar ve Böcek Motoru (creatures3d.js)
-// - Gerçek makro kene fotoğraflarından çıkarılmış Albedo + Normal haritalı
-//   hacimli 3B gövdeler (idiosoma + scutum + capitulum/palpler)
+// - Keneler: tek SkinnedMesh'lik prosedürel anatomik model (tick_model.js)
 // - 3 eklemli (Coxa → Femur → Tibia/Tarsus) 8 veya 6 adet gerçek 3B bacak
 // - Sıfır kaymalı mesafe-bağımlı Tetrapod (8 bacak) / Tripod (6 bacak) yürüyüşü
 // - Türe özgü biyolojik davranış: dur-kalk, Haller organı ön bacak yoklama
@@ -40,6 +40,7 @@ function createContactShadowTex() {
 const shadowTex = createContactShadowTex();
 const shadowGeo = new THREE.PlaneGeometry(1.18, 1.24);
 shadowGeo.rotateX(-Math.PI / 2);
+shadowGeo.translate(0, 0.03, 0); // dalgalı kumaşın altında kalmasın
 
 // ---- Bantlı Bacak Dokusu (Hyalomma turuncu-krem şeritli bacaklar vb.) ----
 function createBandedLegTexture(baseHex, bandHex, hasBands = true) {
@@ -220,237 +221,33 @@ function createArticulatedLeg(side, cfg, mat) {
 // TÜR BAZLI 3B ANATOMİK İNŞACILAR
 // ============================================================================
 
-const TICK_STYLE_PROFILES = {
-  hyalomma_marginatum: {
-    albedo: '/static/specimens/bodies/hyalomma_marginatum_albedo.jpg',
-    normal: '/static/specimens/bodies/hyalomma_marginatum_normal.jpg',
-    bodyDims: [0.225, 0.115, 0.345], // rx, ry, rz (normalize [~1m] birim, sonra worldSize ile ölçeklenir)
-    teardrop: 0.16,
-    legColor: '#c4561b',
-    legBand: '#f5d293', // Hyalomma'nın meşhur turuncu-krem çizgili bacakları!
-    hasBands: true,
-    legScale: 1.08,
-    capitulumColor: '#692212',
-    clearcoat: 0.72,
-    roughness: 0.28,
-  },
-  ixodes_ricinus_female: {
-    albedo: '/static/specimens/bodies/ixodes_ricinus_female_albedo.jpg',
-    normal: '/static/specimens/bodies/ixodes_ricinus_female_normal.jpg',
-    bodyDims: [0.28, 0.19, 0.39], // Kan emmiş dolgun dişi Ixodes!
-    teardrop: 0.12,
-    legColor: '#7a2c15',
-    legBand: '#a84725',
-    hasBands: false,
-    legScale: 0.82,
-    capitulumColor: '#5c1f0e',
-    clearcoat: 0.65,
-    roughness: 0.30,
-  },
-  rhipicephalus_bursa: {
-    albedo: '/static/specimens/bodies/rhipicephalus_bursa_albedo.jpg',
-    normal: '/static/specimens/bodies/rhipicephalus_bursa_normal.jpg',
-    bodyDims: [0.235, 0.12, 0.335],
-    teardrop: 0.18,
-    legColor: '#a63814',
-    legBand: '#d4622a',
-    hasBands: true,
-    legScale: 1.0,
-    capitulumColor: '#661c0a',
-    clearcoat: 0.82,
-    roughness: 0.24,
-  },
-  ixodes_nymph: {
-    albedo: '/static/specimens/bodies/ixodes_nymph_albedo.jpg',
-    normal: '/static/specimens/bodies/ixodes_nymph_normal.jpg',
-    bodyDims: [0.23, 0.11, 0.31],
-    teardrop: 0.14,
-    legColor: '#592314',
-    legBand: '#7a3520',
-    hasBands: false,
-    legScale: 0.96,
-    capitulumColor: '#3a140a',
-    clearcoat: 0.75,
-    roughness: 0.26,
-  },
-  dermacentor_adult: {
-    albedo: '/static/specimens/bodies/dermacentor_adult_albedo.jpg',
-    normal: '/static/specimens/bodies/dermacentor_adult_normal.jpg',
-    bodyDims: [0.25, 0.12, 0.34],
-    teardrop: 0.15,
-    legColor: '#8d361a',
-    legBand: '#d7a982',
-    hasBands: true,
-    legScale: 0.98,
-    capitulumColor: '#5c2414',
-    clearcoat: 0.68,
-    roughness: 0.30,
-  },
-  amblyomma_adult: {
-    albedo: '/static/specimens/bodies/amblyomma_adult_albedo.jpg',
-    normal: '/static/specimens/bodies/amblyomma_adult_normal.jpg',
-    bodyDims: [0.275, 0.115, 0.32], // Amblyomma daha yuvarlak oval gövdeli!
-    teardrop: 0.08,
-    legColor: '#8f3417',
-    legBand: '#c96535',
-    hasBands: true,
-    legScale: 1.02,
-    capitulumColor: '#5e1e0d',
-    clearcoat: 0.78,
-    roughness: 0.25,
-  },
-};
-
-// ---- 3B Kabartmalı Gerçek-Fotoğraf Kene + GPU İskelet Bacak Animasyon Shader'ı ----
-// Gerçek makro kene fotoğrafının %100 orijinal gövde, scutum ve 8 kıllı/bantlı bacağını
-// 48×48 hacimli 3B kene formuna oturtur; GPU vertex shader ile 8 gerçek bacağı birbirinden
-// bağımsız 4 çift alternatif tetrapod yürüyüşü, ön bacak CO₂ yoklama ve lazer death-curl ile oynatır!
+// Kene: gerçek anatomik geometri + iskelet (bkz. tick_model.js)
 function buildArticulatedTick(spec) {
   const root = new THREE.Group();
   const bodyRig = new THREE.Group();
-  bodyRig.position.y = 0.012;
   root.add(bodyRig);
 
-  const isEngorged = spec.id === 'ixodes_ricinus_female';
-  const domeHeight = isEngorged ? 0.25 : 0.16;
-  const rxBody = isEngorged ? 0.26 : 0.19;
-  const rzBody = isEngorged ? 0.34 : 0.26;
+  const tick = createTickModel(spec.id);
+  bodyRig.add(tick.mesh, tick.hitMesh);
 
-  // 48×48 yüksek yoğunluklu 3D kabartmalı dorsal geometri
-  const geo = new THREE.PlaneGeometry(1.0, 1.0, 48, 48);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const px = pos.getX(i);
-    const pz = pos.getZ(i);
-    // Gövde elipsi içinde hacimli kubbeli sırt, bacak bölgesinde yere inen doğal eğim
-    const rBody = Math.hypot(px / rxBody, (pz - 0.03) / rzBody);
-    let y = 0.008;
-    if (rBody < 1.0) {
-      y = 0.025 + domeHeight * Math.sqrt(Math.max(0, 1.0 - rBody * rBody));
-    } else {
-      // Bacaklar gövde kenarından hafifçe kemer yapıp uçlarda yere iner
-      const legT = Math.min(1, (rBody - 1.0) / 1.45);
-      y = 0.010 + Math.sin(legT * Math.PI) * 0.045 * (1.0 - legT * 0.45);
-    }
-    pos.setY(i, y);
-  }
-  geo.computeVertexNormals();
-
-  const uniforms = {
-    uStridePhase: { value: 0.0 },
-    uNormSpeed: { value: 0.0 },
-    uQuestTime: { value: 0.0 },
-    uQuesting: { value: 0.0 },
-    uDeathCurl: { value: 0.0 },
-    uTwitch: { value: 0.0 },
-    uRxBody: { value: rxBody },
-    uRzBody: { value: rzBody },
-  };
-
-  const spriteTex = loadTex(spec.sprite_url, true);
-  const norUrl = `/static/specimens/normals/${spec.id}_nor.jpg`;
-  const norTex = loadTex(norUrl, false);
-
-  const tickMat = new THREE.MeshPhysicalMaterial({
-    map: spriteTex,
-    normalMap: norTex,
-    normalScale: new THREE.Vector2(1.1, 1.1),
-    transparent: true,
-    alphaTest: 0.16,
-    roughness: isEngorged ? 0.30 : 0.28,
-    metalness: 0.05,
-    clearcoat: 0.68,
-    clearcoatRoughness: 0.22,
-    side: THREE.DoubleSide,
-  });
-
-  // GPU Vertex Shader: 8 gerçek fotoğraf bacağını 4 çift hâlinde adım attır, yoklat ve büz!
-  tickMat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = `
-      uniform float uStridePhase;
-      uniform float uNormSpeed;
-      uniform float uQuestTime;
-      uniform float uQuesting;
-      uniform float uDeathCurl;
-      uniform float uTwitch;
-      uniform float uRxBody;
-      uniform float uRzBody;
-    ` + shader.vertexShader;
-
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      `
-      #include <begin_vertex>
-      vec2 rel = vec2(transformed.x / uRxBody, (transformed.z - 0.03) / uRzBody);
-      float rBody = length(rel);
-      float legMask = smoothstep(0.88, 1.38, rBody);
-
-      if (legMask > 0.001) {
-        float side = transformed.x >= 0.0 ? 1.0 : -1.0;
-        // 4 bacak çifti için Z konumuna göre yumuşak sektör (0=ön, 1=orta-ön, 2=orta-arka, 3=arka)
-        float zNorm = clamp((transformed.z + 0.42) / 0.84, 0.0, 1.0);
-        float pairSlot = floor(zNorm * 3.99);
-        float pairEven = mod(pairSlot, 2.0);
-        // Alternatif tetrapod yürüyüş fazı: (L0, R1, L2, R3) vs (R0, L1, R2, L3)
-        float groupPhase = ((pairEven < 0.5 && side < 0.0) || (pairEven >= 0.5 && side > 0.0)) ? 0.0 : 3.14159;
-
-        float ph = uStridePhase + groupPhase + pairSlot * 0.22;
-        float swing = sin(ph);
-        float lift = max(0.0, cos(ph));
-
-        // Bacak ucu daha fazla hareket eder, gövde bağlantısı sabit kalır
-        float tipWeight = legMask * clamp((rBody - 0.85) * 0.85, 0.0, 1.35);
-
-        // 1) İleri-geri adım süpürme & yerden kalkma (sıfır kaymalı tetrapod yürüyüş)
-        transformed.z += swing * 0.052 * tipWeight * uNormSpeed;
-        transformed.x += side * lift * 0.016 * tipWeight * uNormSpeed;
-        transformed.y += lift * 0.048 * tipWeight * uNormSpeed;
-
-        // 2) Ön Çift-1 bacaklarla Haller organı CO₂/ısı yoklama (duraklarken havaya kalkıp sallanma!)
-        float frontMask = smoothstep(-0.04, -0.22, transformed.z) * legMask;
-        if (frontMask > 0.01 && uQuesting > 0.01) {
-          float qWave = sin(uQuestTime * 6.8 + side * 1.25);
-          transformed.y += (0.075 + qWave * 0.038) * frontMask * uQuesting;
-          transformed.z -= (0.025 + qWave * 0.018) * frontMask * uQuesting;
-        }
-
-        // 3) 445 nm Lazer isabetinde bacakların merkeze ve yukarı büzülmesi (Death-Curl)
-        if (uDeathCurl > 0.001) {
-          float jit = sin(uQuestTime * 62.0 + pairSlot * 2.3 + side) * 0.018 * uTwitch;
-          transformed.x *= mix(1.0, 0.52, uDeathCurl * legMask) + jit;
-          transformed.z *= mix(1.0, 0.62, uDeathCurl * legMask) + jit;
-          transformed.y += (0.068 * legMask + abs(jit)) * uDeathCurl;
-        }
-      }
-      `
-    );
-  };
-
-  const bodyMesh = new THREE.Mesh(geo, tickMat);
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
-  bodyRig.add(bodyMesh);
-
-  // Yumuşak temas gölgesi (mat ve çimen üzerinde gerçekçi derinlik)
-  const shadow = new THREE.Mesh(
-    shadowGeo,
-    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
-  );
+  // Gövde altındaki yumuşak temas gölgesi (bacak gölgeleri gerçek gölge haritasından gelir)
+  const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
+  const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+  shadow.scale.set(tick.footprint[0] * 1.9, 1, tick.footprint[1] * 1.45);
   shadow.position.y = 0.004;
   root.add(shadow);
 
   return {
     root,
     bodyRig,
-    hitMesh: bodyMesh,
-    tintMaterials: [tickMat],
-    legs: [],
+    hitMesh: tick.hitMesh,
+    tintMaterials: [tick.material],
+    legs: tick.legs,
     antennae: [],
-    shaderUniforms: uniforms,
     gaitType: 'tick',
-    baseBodyY: 0.012,
+    baseBodyY: 0,
+    curlDrop: 0.03,
+    dispose() { tick.dispose(); shadowMat.dispose(); },
   };
 }
 
@@ -756,7 +553,7 @@ function buildArticulatedMite() {
 function build3DDryLeaf(spec) {
   const root = new THREE.Group();
   const bodyRig = new THREE.Group();
-  bodyRig.position.y = 0.018;
+  bodyRig.position.y = 0.06; // kıvrık kenar (en alt -0.035) kumaşa gömülmesin
   root.add(bodyRig);
 
   const geo = new THREE.PlaneGeometry(0.85, 0.95, 10, 10);
@@ -789,7 +586,7 @@ function build3DDryLeaf(spec) {
     legs: [],
     antennae: [],
     gaitType: 'debris',
-    baseBodyY: 0.018,
+    baseBodyY: 0.06,
   };
 }
 
@@ -989,20 +786,9 @@ function applyLegKinematics(entity, normSpeed, simTime, twitching = false) {
   const bob = Math.sin(phase * 2) * 0.012 * normSpeed;
   const roll = Math.sin(phase) * 0.045 * normSpeed;
   const questPitch = isQuesting ? 0.07 + Math.sin(entity.questTime * 3.5) * 0.025 : 0;
-  rig.bodyRig.position.y = rig.baseBodyY * (1.0 - curl * 0.45) + bob;
+  rig.bodyRig.position.y = rig.baseBodyY * (1.0 - curl * 0.45) - (rig.curlDrop || 0) * curl + bob;
   rig.bodyRig.rotation.z = roll;
   rig.bodyRig.rotation.x = questPitch - curl * 0.06;
-
-  // Gerçek-fotoğraf 3B kene için GPU iskelet bacak shader uniform'larını besle
-  if (rig.shaderUniforms) {
-    const u = rig.shaderUniforms;
-    u.uStridePhase.value = phase;
-    u.uNormSpeed.value = normSpeed;
-    u.uQuestTime.value = entity.questTime;
-    u.uQuesting.value = isQuesting ? 1.0 : 0.0;
-    u.uDeathCurl.value = curl;
-    u.uTwitch.value = twitching ? 1.0 : 0.0;
-  }
 
   // Eklemli 3B bacak kinematiği
   for (const leg of rig.legs) {

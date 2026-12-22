@@ -53,6 +53,17 @@ export function getTerrainHeight(x, z) {
   return (macro + micro) * smooth;
 }
 
+// Dokuma matın yüzey yüksekliği: kumaş, ısı halkası ve canlıların ayakları aynı
+// fonksiyonu kullanır (köşelerde yere sıfırlanan 1-2 mm doğal kumaş dalgalanması)
+export function getMatHeight(x, z) {
+  const edgeDist = Math.max(Math.abs(x), Math.abs(z)) / MAT_HALF;
+  const wrinkle =
+    Math.sin(x * 18.0 + z * 9.0) * 0.0011 +
+    Math.cos(z * 14.0 - x * 11.0) * 0.0009;
+  const edgeCurl = edgeDist > 0.88 ? Math.pow((edgeDist - 0.88) / 0.12, 2) * 0.0045 : 0;
+  return 0.0035 + wrinkle * (1.0 - edgeDist * 0.4) + edgeCurl;
+}
+
 // ============================================================================
 // 1. GPU-HIZLANDIRMALI 28.000+ YAPRAKLI GERÇEKÇİ ÇİMEN SHADER'I
 // ============================================================================
@@ -443,15 +454,7 @@ function buildRealisticTargetMat(canvasPBR, metalPBR) {
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    // Köşe çivilerinde yere sıfırlanan, arada 1-2 mm doğal kumaş dalgalanması
-    const edgeDist = Math.max(Math.abs(x), Math.abs(z)) / MAT_HALF;
-    const wrinkle =
-      Math.sin(x * 18.0 + z * 9.0) * 0.0011 +
-      Math.cos(z * 14.0 - x * 11.0) * 0.0009;
-    const edgeCurl = edgeDist > 0.88 ? Math.pow((edgeDist - 0.88) / 0.12, 2) * 0.0045 : 0;
-    pos.setY(i, 0.0035 + wrinkle * (1.0 - edgeDist * 0.4) + edgeCurl);
+    pos.setY(i, getMatHeight(pos.getX(i), pos.getZ(i)));
   }
   geo.computeVertexNormals();
   // AO map için uv2
@@ -527,8 +530,15 @@ function buildRealisticTargetMat(canvasPBR, metalPBR) {
   nozzle.castShadow = true;
   matGroup.add(nozzle);
 
+  // Halka kumaşa serilir; düz bir düzlem olsaydı canlıların bacaklarını örterdi
+  const ringGeo = new THREE.RingGeometry(0.02, 0.145, 48, 8);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringPos = ringGeo.attributes.position;
+  for (let i = 0; i < ringPos.count; i++) {
+    ringPos.setY(i, getMatHeight(ringPos.getX(i), ringPos.getZ(i)) + 0.0003);
+  }
   const thermalRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.02, 0.145, 48),
+    ringGeo,
     new THREE.MeshBasicMaterial({
       color: 0xffb627,
       transparent: true,
@@ -537,8 +547,6 @@ function buildRealisticTargetMat(canvasPBR, metalPBR) {
       depthWrite: false,
     })
   );
-  thermalRing.rotation.x = -Math.PI / 2;
-  thermalRing.position.y = 0.0065;
   matGroup.add(thermalRing);
 
   return { matGroup, thermalRing };
@@ -854,8 +862,8 @@ export function createPhotorealisticEnvironment(scene, renderer) {
   sunLight.shadow.camera.right = ds;
   sunLight.shadow.camera.top = ds;
   sunLight.shadow.camera.bottom = -ds;
-  sunLight.shadow.bias = -0.0004;
-  sunLight.shadow.normalBias = 0.015;
+  sunLight.shadow.bias = -0.0001;
+  sunLight.shadow.normalBias = 0.002; // metre; büyük değer milimetrik canlıların gölgesini siler
   scene.add(sunLight);
 
   const hemiLight = new THREE.HemisphereLight(0xcbe2ff, 0x2f3b1e, 0.55);
