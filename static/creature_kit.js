@@ -215,6 +215,44 @@ export function makeMaterial(tex, opts = {}) {
   });
 }
 
+// ---- Fotoğraf okuma ----
+
+export function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error(url));
+    im.src = url;
+  });
+}
+
+
+// Fotoğrafı istenen boyda piksel dizisine çevirir; (u, v) ile çift doğrusal örneklenir
+export function imageSampler(image, w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(image, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data;
+  return (u, v) => {
+    const fx = clamp01(u) * w - 0.5, fy = clamp01(v) * h - 0.5;
+    const x0 = Math.max(0, Math.floor(fx)), y0 = Math.max(0, Math.floor(fy));
+    const x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+    const tx = clamp01(fx - x0), ty = clamp01(fy - y0);
+    const a = (y0 * w + x0) * 4, b = (y0 * w + x1) * 4, e = (y1 * w + x0) * 4, f = (y1 * w + x1) * 4;
+    const m = (k) => lerp(lerp(d[a + k], d[b + k], tx), lerp(d[e + k], d[f + k], tx), ty);
+    return [m(0), m(1), m(2)];
+  };
+}
+
+/** Artık kullanılmayan tür varlıklarının ekran kartı belleğini bırakır. */
+export function disposeAssets(a, keepGeometry = false) {
+  for (const t of [a.material.map, a.material.normalMap, a.material.roughnessMap]) t?.dispose();
+  a.material.dispose();
+  if (!keepGeometry) a.geometry.dispose();
+}
+
 // ---- Bacak duruşu ve iskelet ----
 
 export const BODY_BONE = 0;

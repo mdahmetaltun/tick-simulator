@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
-import { createTickModel } from './tick_model.js';
-import { createInsectModel, createLeafModel, hasInsectModel } from './insect_models.js';
+import { createTickModel, registerPhotoTick, releasePhotoTick } from './tick_model.js';
+import { createInsectModel, createLeafModel, hasInsectModel, registerPhotoInsect, releasePhotoInsect } from './insect_models.js';
 
 // ============================================================================
 // Fotogerçekçi 3B Eklemli Kene, Akar ve Böcek Motoru (creatures3d.js)
@@ -137,8 +137,20 @@ function buildCustomPhotoCreature(spec) {
 }
 
 // ---- Ana Fabrika Fonksiyonu ----
+// Fotoğraftan yapılmış (spec.model) canlının dokularını yükler; createCreatureRig'den önce çağrılır
+const photoReady = new Set();
+export async function registerPhotoModel(spec) {
+  await (spec.model.kind === 'tick' ? registerPhotoTick : registerPhotoInsect)(spec.id, spec.model);
+  photoReady.add(spec.id);
+}
+export function releasePhotoModel(id) {
+  releasePhotoTick(id);
+  releasePhotoInsect(id);
+  photoReady.delete(id);
+}
+
 export function createCreatureRig(spec, texSize = 512) {
-  if (spec.id && spec.id.startsWith('custom_')) return buildCustomPhotoCreature(spec);
+  if (spec.id && spec.id.startsWith('custom_') && !photoReady.has(spec.id)) return buildCustomPhotoCreature(spec);
   if (spec.category === 'tick') return buildSkinnedCreature(createTickModel(spec.id, texSize), 'tick');
   if (hasInsectModel(spec.id)) {
     const model = createInsectModel(spec.id, texSize);

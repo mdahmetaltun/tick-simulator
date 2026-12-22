@@ -14,9 +14,11 @@ KeneLazer 3D Optik Kamera & Gerçek AI Simülatör Sunucusu (server.py)
 
 import os
 import json
+import re
+import threading
 import uuid
 import base64
-from typing import Optional
+from typing import Dict, List, Optional
 
 import numpy as np
 import cv2
@@ -29,12 +31,15 @@ from pydantic import BaseModel
 
 from model_service import load_models, get_model_info, analyze_crop_bytes
 from prepare_specimens import cutout_natural_photo, cutout_dark_field
+import photo_model
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 SPECIMENS_DIR = os.path.join(STATIC_DIR, "specimens")
 CUSTOM_DIR = os.path.join(SPECIMENS_DIR, "custom")
 CATALOG_PATH = os.path.join(SPECIMENS_DIR, "catalog.json")
+CUSTOM_CATALOG_PATH = os.path.join(CUSTOM_DIR, "custom.json")   # fotoğraftan yapılan 3B canlılar
+_custom_lock = threading.Lock()
 
 os.makedirs(CUSTOM_DIR, exist_ok=True)
 
@@ -59,11 +64,121 @@ async def model_info():
 
 @app.get("/api/specimens")
 async def list_specimens():
-    if not os.path.exists(CATALOG_PATH):
-        return JSONResponse({"specimens": []})
-    with open(CATALOG_PATH, "r", encoding="utf-8") as f:
-        items = json.load(f)
-    return JSONResponse({"specimens": items})
+    items = []
+    if os.path.exists(CATALOG_PATH):
+        with open(CATALOG_PATH, "r", encoding="utf-8") as f:
+            items = json.load(f)
+    return JSONResponse({"specimens": items + _read_custom()})
+
+
+def _read_custom() -> list:
+    if not os.path.exists(CUSTOM_CATALOG_PATH):
+        return []
+    with open(CUSTOM_CATALOG_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _write_custom(items: list) -> None:
+    tmp = CUSTOM_CATALOG_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, CUSTOM_CATALOG_PATH)
+
+
+def _tick_pulses(size_mm: float) -> int:
+    return min(26, int(max(1, round((size_mm / 3.5) ** 2.2 * 4))))
+
+
+class PhotoModelRequest(BaseModel):
+    image_b64: str
+    points: Dict[str, List[float]]            # mouth, tail, edge, (leg) · görsel pikseli
+    kind: str = "tick"                        # tick | mite | spider | ant | beetle
+    neck: Optional[float] = None
+    widths: Optional[List[float]] = None
+    colors_only: bool = False
+    thickness: float = 0.2
+    name: str = ""
+    size_mm: float = 4.8
+    save: bool = False
+
+
+KINDS = {"tick": "tick", "mite": "mite", "spider": "insect", "ant": "insect", "beetle": "insect"}
+
+
+@app.post("/api/photo-model")
+def photo_model_endpoint(req: PhotoModelRequest):
+    """İşaretlenmiş fotoğraftan 3B model verisi üretir; save=true ise kataloğa ekler."""
+    if req.kind not in KINDS:
+        return JSONResponse({"status": "error", "error": "Bu tür için iskelet yok."}, status_code=400)
+    try:
+        raw = base64.b64decode(req.image_b64.split(",", 1)[-1])
+        img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            raise photo_model.PhotoModelError("Görsel okunamadı. JPG veya PNG dosyası seç.")
+        if not {"mouth", "tail", "edge"} <= set(req.points):
+            raise photo_model.PhotoModelError("Ağız ucu, arka uç ve gövde kenarı işaretlenmeli.")
+        m = photo_model.build(img, req.points, req.kind, req.neck, req.widths)
+    except photo_model.PhotoModelError as e:
+        return JSONResponse({"status": "error", "error": str(e)}, status_code=400)
+    except (ValueError, IndexError, cv2.error):
+        return JSONResponse({"status": "error", "error": "Fotoğraf işlenemedi. Noktaları yeniden işaretle."}, status_code=400)
+
+    model = {
+        "kind": req.kind, "outline": m["outline"], "legColor": m["legColor"], "palette": m["palette"],
+        "colorsOnly": req.colors_only, "thickness": float(np.clip(req.thickness, 0, 1)),
+    }
+    out = {"status": "success", "neck": m["neck"], "widths": m["widths"], "handles": photo_model.HANDLE_T}
+    jpgs = {k: photo_model.to_jpeg(m[k]) for k in ("top", "detail")}
+    if not req.save:
+        for k, b in jpgs.items():
+            model[k] = "data:image/jpeg;base64," + base64.b64encode(b).decode("ascii")
+        return JSONResponse({**out, "model": model})
+
+    cid = f"custom_{uuid.uuid4().hex[:10]}"
+    jpgs["thumb"] = photo_model.to_jpeg(m["thumb"])
+    for k, b in jpgs.items():
+        with open(os.path.join(CUSTOM_DIR, f"{cid}_{k}.jpg"), "wb") as f:
+            f.write(b)
+    for k in ("top", "detail"):
+        model[k] = f"/static/specimens/custom/{cid}_{k}.jpg"
+    size = float(np.clip(req.size_mm, 0.5, 30))
+    is_tick = req.kind == "tick"
+    spec = {
+        "id": cid,
+        "name": req.name.strip()[:60] or "Kendi örneğim",
+        "subtitle": "Kendi fotoğrafından 3B",
+        "category": KINDS[req.kind],
+        "expected_label": "KENE" if is_tick else ("MİTE" if req.kind == "mite" else "KENE DEĞİL"),
+        "genus": "Özel",
+        "size_mm": round(size, 1),
+        "speed_mm_s": 6.5 if is_tick else 9.0,
+        "pulses_required": _tick_pulses(size) if is_tick else 0,
+        "sprite_url": f"/static/specimens/custom/{cid}_thumb.jpg",
+        "source_note": "Kullanıcı fotoğrafı",
+        "default_enabled": True,
+        "model": model,
+    }
+    with _custom_lock:
+        _write_custom(_read_custom() + [spec])
+    return JSONResponse({**out, "specimen": spec})
+
+
+@app.delete("/api/custom-specimen/{cid}")
+def delete_custom_specimen(cid: str):
+    """Fotoğraftan yapılmış bir canlıyı ve dosyalarını siler."""
+    if not re.fullmatch(r"custom_[0-9a-f]{10}", cid):
+        return JSONResponse({"status": "error", "error": "Geçersiz kimlik."}, status_code=400)
+    with _custom_lock:
+        items = _read_custom()
+        kept = [i for i in items if i["id"] != cid]
+        if len(kept) == len(items):
+            return JSONResponse({"status": "error", "error": "Bu örnek bulunamadı."}, status_code=404)
+        _write_custom(kept)
+    for k in ("top", "detail", "thumb"):
+        path = os.path.join(CUSTOM_DIR, f"{cid}_{k}.jpg")
+        if os.path.exists(path):
+            os.remove(path)
+    return JSONResponse({"status": "success"})
 
 
 class CropRequest(BaseModel):
@@ -123,7 +238,7 @@ async def upload_specimen(
     Image.fromarray(rgba, mode="RGBA").save(out_path)
 
     is_tick = category == "tick"
-    pulses = int(max(1, round((size_mm / 3.5) ** 2.2 * 4))) if is_tick else 0
+    pulses = _tick_pulses(size_mm) if is_tick else 0
     spec = {
         "id": f"custom_{uid}",
         "name": name.strip() or "Özel Örnek",
@@ -133,7 +248,7 @@ async def upload_specimen(
         "genus": "Özel",
         "size_mm": float(size_mm),
         "speed_mm_s": 6.5 if is_tick else 9.0,
-        "pulses_required": min(26, pulses),
+        "pulses_required": pulses,
         "sprite_url": f"/static/specimens/custom/{fname}",
         "source_note": f"Kullanıcı yüklemesi ({file.filename})",
         "default_enabled": True,

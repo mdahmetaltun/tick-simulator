@@ -88,7 +88,9 @@
               <select class="select-input" id="customCat">
                 <option value="tick">Kene</option>
                 <option value="mite">Akar</option>
-                <option value="insect">Böcek</option>
+                <option value="spider">Örümcek</option>
+                <option value="ant">Karınca</option>
+                <option value="beetle">Böcek</option>
                 <option value="debris">Cansız</option>
               </select>
             </div>
@@ -317,6 +319,35 @@
     </div>
   </div>
 
+  <!-- FOTOĞRAFTAN 3B: işaretleme ve önizleme -->
+  <dialog class="model-dialog" id="modelDialog" aria-labelledby="modelTitle">
+    <h2 id="modelTitle">Fotoğrafını işaretle</h2>
+    <p class="model-prompt"><span id="modelPrompt" aria-live="polite"></span>
+      <button type="button" class="btn btn-sm" id="modelSkip" hidden>Atla</button></p>
+    <div class="model-panes">
+      <div class="model-pane"><canvas id="modelPhoto" aria-label="Yüklenen fotoğraf"></canvas></div>
+      <div class="model-pane"><canvas id="modelPreview" aria-label="3B önizleme"></canvas>
+        <span class="model-busy" id="modelBusy" hidden>3B model hazırlanıyor…</span></div>
+    </div>
+    <p class="model-hint">Yakınlaşmak için tekerleği çevir, kaydırmak için sürükle. <span id="modelNeckNote" hidden>Sarı nokta, ağzın bitip gövdenin başladığı yer.</span></p>
+    <div class="model-fields">
+      <label>Adı <input type="text" class="text-input" id="modelName" maxlength="60" placeholder="Sivas Hyalomma" /></label>
+      <label>Türü <select class="select-input" id="modelKind">
+        <option value="tick">Kene</option><option value="mite">Akar</option><option value="spider">Örümcek</option><option value="ant">Karınca</option><option value="beetle">Böcek</option>
+      </select></label>
+      <label>Gerçek boyu (mm) <input type="number" class="text-input" id="modelSize" min="0.5" max="30" step="0.1" value="4.8" /></label>
+      <label id="modelThickRow">Şişkinlik (aç / kan emmiş) <input type="range" id="modelThick" min="0" max="100" value="20" /></label>
+      <label class="model-check"><input type="checkbox" id="modelColorsOnly" /> Yalnızca renkleri al (yandan çekilmiş fotoğraf)</label>
+    </div>
+    <p class="model-error" id="modelError" role="alert"></p>
+    <div class="model-actions">
+      <button type="button" class="btn" id="modelRestart">Baştan işaretle</button>
+      <span></span>
+      <button type="button" class="btn" id="modelCancel">Vazgeç</button>
+      <button type="button" class="btn btn-teal" id="modelSave" disabled>Sahaya bırak</button>
+    </div>
+  </dialog>
+
   <!-- 3B ÖRNEK İNCELEME: her canlıyı büyük boyda gösterir -->
   <section class="viewer3d" id="viewer3d" aria-label="3B örnek inceleme" hidden>
     <nav class="viewer-list" id="viewerList" aria-label="Örnekler"></nav>
@@ -357,6 +388,7 @@
         <figcaption id="viewerCaption"></figcaption>
       </figure>
       <button type="button" class="btn btn-teal" id="viewerSpawn">Sahaya gönder</button>
+      <button type="button" class="btn btn-danger" id="viewerDelete" hidden>Bu örneği sil</button>
     </aside>
   </section>
 

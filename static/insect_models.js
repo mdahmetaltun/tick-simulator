@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {
   clamp01, lerp, smooth, bump, mixRgb, color, hash2, noise, fbm, pits,
-  MeshBuilder, bakeMaps, makeMaterial, solveStance, instantiate, boneOf, BODY_BONE,
+  MeshBuilder, bakeMaps, makeMaterial, solveStance, instantiate, boneOf, BODY_BONE, loadImage, imageSampler, disposeAssets,
 } from './creature_kit.js';
 
 // ============================================================================
@@ -23,13 +23,68 @@ const WHITE = color(0xffffff);
 const egg = (w, p = 1) => (t) => w * Math.pow(Math.max(0, 4 * t * (1 - t)), 0.5 * p);
 
 // Boyayı bölgelere dağıtır: arka(x, t), ön(x, t), bacak(s, v) · x, s ∈ [-1, 1]
-function paintAtlas(size, { rear, front, leg, eye = [6, 6, 8] }) {
+function paintAtlas(size, layers, skin = null) {
+  const { rear, front, leg, eye = [6, 6, 8] } = skin ? skin.wrap(layers) : layers;
   return bakeMaps(size, SEAMS, (u, v) => {
     if (u < 0.5) return rear((u - 0.25) / 0.24, clamp01((v - 0.01) / 0.98));
     if (u < 0.75) return front((u - 0.625) / 0.12, v);
     if (u < 0.97) return leg((u - 0.86) / 0.11, v);
     return { col: eye, height: 0, rough: 0.06, ao: 1 };
   });
+}
+
+// ---- Fotoğraftan giydirme ----
+// Canlının fotoğraftaki boyuna payları: [ön, arka] · hangi gövde parçası nereye düşer
+const PHOTO_SPANS = {
+  spider: { front: () => [0.0, 0.42], rear: [0.42, 1.0] },
+  ant: { front: (v) => (v < 0.5 ? [0.0, 0.25] : [0.25, 0.58]), rear: [0.58, 1.0] },
+  beetle: { front: (v) => (v < 0.5 ? [0.0, 0.10] : [0.08, 0.27]), rear: [0.25, 1.0] },
+  mite: { front: () => [0.0, 0.2], rear: [0.0, 1.0] },
+};
+const luma = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+
+/** Fotoğraf verisini iskeletin boyama katmanlarına ve kıl rengine uygulayan "deri". */
+function createSkin(kind, model, top, detail) {
+  const W = 384, H = 512, topAt = imageSampler(top, W, H), detailAt = imageSampler(detail, W, H);
+  const { halfWidth, halfMax } = model.outline, spans = PHOTO_SPANS[kind];
+  const hw = (t) => { const f = clamp01(t) * 32, i = Math.min(31, Math.floor(f)); return lerp(halfWidth[i], halfWidth[i + 1], f - i); };
+  const at = (fn, x, t) => fn(0.5 + (Math.max(-1, Math.min(1, x)) * 0.93 * hw(t)) / (2 * halfMax), clamp01(t));
+  const grade = (c) => { const l = luma(c); return c.map((v) => l + (v - l) * 0.96); };
+  const { rear: rearMean, head, mid } = model.palette;   // arka plandan ayıklanmış bölge renkleri
+
+  // Şablon boyasının açık-koyu desenini koruyup rengini fotoğrafa çeker
+  const recolor = (paint, target) => {
+    let ref = 0;
+    for (let i = 0; i < 80; i++) ref += luma(paint(((i % 8) - 3.5) * 0.24, (Math.floor(i / 8) + 0.5) / 10).col) / 80;
+    return (x, t) => {
+      const p = paint(x, t), k = Math.min(1.9, luma(p.col) / Math.max(8, ref));
+      return { ...p, col: (typeof target === 'function' ? target(t) : target).map((c) => c * k) };
+    };
+  };
+  const project = (paint, span) => (x, t) => {
+    const p = paint(x, t), [a, b] = typeof span === 'function' ? span(t) : span;
+    const local = typeof span === 'function' && kind !== 'spider' && kind !== 'mite' ? (t < 0.5 ? t * 2 : t * 2 - 1) : t;
+    const pt = lerp(a, b, local), d = at(detailAt, x, pt)[0] / 128 - 1;
+    return { ...p, col: grade(at(topAt, x, pt)), height: Math.max(-0.7, Math.min(0.9, d)) * 7, rough: clamp01(p.rough - d * 0.15), ao: clamp01(1 + Math.min(0, d) * 0.6) };
+  };
+  return {
+    outline: hw,
+    // Şablona göre genişlik: gövde boyuna oran üzerinden, aşırıya kaçmadan
+    widthRatio: (templateRatio) => (model.colorsOnly ? 1 : Math.max(0.72, Math.min(1.35, halfMax / templateRatio))),
+    shape: !model.colorsOnly,
+    fur: (q, t) => {
+      const c = model.colorsOnly ? rearMean : grade(at(topAt, q * 0.9, lerp(spans.rear[0], spans.rear[1], t)));
+      return new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
+    },
+    wrap: (layers) => ({
+      ...layers,
+      rear: model.colorsOnly ? recolor(layers.rear, rearMean) : project(layers.rear, spans.rear),
+      front: model.colorsOnly
+        ? recolor(layers.front, (v) => (v < 0.5 ? head : mid))
+        : project(layers.front, spans.front),
+      leg: recolor(layers.leg, model.legColor),
+    }),
+  };
 }
 
 // Eklemli bacak: radii = [koksa, femur, tibia, tarsus ucu]; swell = segment şişkinliği
@@ -106,13 +161,14 @@ function addFur(b, { z0, len, y, half, top, belly }, count, { length, width, lea
   }
 }
 
+const widen = (loft, k) => { const h = loft.half; loft.half = (t) => h(t) * k; };
 const mirror = (fn) => { fn(-1); fn(1); };
 
 // ============================================================================
 // KURT ÖRÜMCEĞİ (Lycosidae)
 // ============================================================================
 
-function buildSpider(size) {
+function buildSpider(size, skin = null) {
   const b = new MeshBuilder(), Y = 0.135;
   const abd = {
     z0: 0.045, len: 0.40, y: (t) => Y + 0.018 + 0.012 * Math.sin(t * Math.PI), rows: 40, cols: 40,
@@ -126,8 +182,9 @@ function buildSpider(size) {
     top: (t) => lerp(0.092, 0.078, smooth(0, 0.6, t)) * Math.pow(Math.min(1, t / 0.05), 0.5) * Math.pow(clamp01((1 - t) / 0.32), 0.6),
     belly: (t) => 0.050 * Math.pow(Math.max(0, 4 * t * (1 - t)), 0.4),
   };
+  if (skin) widen(abd, skin.widthRatio(0.20));
   const under = color(0x8f8068);
-  b.loft({ ...abd, uvOf: A(0.150), col: WHITE, under });
+  b.loft({ ...abd, uvOf: A(0.150 * (skin ? skin.widthRatio(0.20) : 1)), col: WHITE, under });
   b.loft({ ...pro, uvOf: B(0.135), col: WHITE, under, disp: (x, t) => -0.006 * bump(x, 0.006) * smooth(0.5, 0.6, t) * (1 - smooth(0.72, 0.8, t)) });
   b.tube([{ c: [0, Y, 0.02], r: [0.022, 0.022], col: under }, { c: [0, Y + 0.004, 0.075], r: [0.024, 0.024], col: under }], [0, 0, 1], BODY_BONE, 8, NEUTRAL);
 
@@ -168,12 +225,12 @@ function buildSpider(size) {
     }
   });
 
-  const furCol = (q, t) => {
+  const furCol = skin ? skin.fur : (q, t) => {
     const mid = bump(q, 0.30 - t * 0.1), side = smooth(0.55, 0.9, Math.abs(q));
     return color(0x4a3a28).lerp(color(0xb8a27c), clamp01(mid * 0.6 + side * 0.7));
   };
   addFur(b, abd, 2600, { length: 0.022, width: 0.0011, lean: 1.1, colFn: furCol, seed: 11, belowToo: true });
-  addFur(b, pro, 1100, { length: 0.013, width: 0.0009, lean: 0.9, seed: 31, colFn: (q) => color(0x3a2c1e).lerp(color(0xb8a27c), clamp01(bump(q, 0.22) + smooth(0.75, 0.95, Math.abs(q)))) });
+  addFur(b, pro, 1100, { length: 0.013, width: 0.0009, lean: 0.9, seed: 31, colFn: skin ? (q, t) => skin.fur(q, t * 0.2) : (q) => color(0x3a2c1e).lerp(color(0xb8a27c), clamp01(bump(q, 0.22) + smooth(0.75, 0.95, Math.abs(q)))) });
 
   const tex = paintAtlas(size, {
     rear: (x, t) => {
@@ -199,7 +256,7 @@ function buildSpider(size) {
       const c = mixRgb([146, 118, 82], [66, 48, 33], clamp01(band * 0.75 + (n - 0.5) * 0.8));
       return { col: c.map((q) => q * (0.78 + f * 0.4)), height: n * 3 + f * 1.6, rough: 0.7, ao: 1 };
     },
-  });
+  }, skin);
   return { b, legs, feelers, tex, coat: 0.12, hit: { size: [0.22, 0.14, 0.40], at: [0, Y, 0.06] }, footprint: [0.42, 0.75] };
 }
 
@@ -207,16 +264,17 @@ function buildSpider(size) {
 // ORMAN KARINCASI (Formica)
 // ============================================================================
 
-function buildAnt(size) {
+function buildAnt(size, skin = null) {
   const b = new MeshBuilder(), Y = 0.128;
   const gas = {
     z0: 0.135, len: 0.315, y: (t) => Y + 0.028 - 0.030 * t, rows: 44, cols: 32,
     half: (t) => 0.112 * Math.pow(Math.max(0, 4 * t * (1 - t)), 0.46) * lerp(1.08, 0.86, t),
     top: (t) => 0.105 * Math.pow(Math.max(0, 4 * t * (1 - t)), 0.46) * lerp(1.06, 0.88, t), belly: (t) => 0.085 * Math.pow(Math.max(0, 4 * t * (1 - t)), 0.46),
   };
+  if (skin) widen(gas, skin.widthRatio(0.145));
   const RINGS = [0.27, 0.50, 0.70, 0.86];                                    // karın halkaları
   const ringStep = (t) => RINGS.reduce((s, r) => s - 0.006 * bump(Math.max(0, t - r), 0.035) * (t >= r ? 1 : 0), 0);
-  b.loft({ ...gas, uvOf: A(0.122), col: WHITE, disp: (x, t) => ringStep(t) });
+  b.loft({ ...gas, uvOf: A(0.122 * (skin ? skin.widthRatio(0.145) : 1)), col: WHITE, disp: (x, t) => ringStep(t) });
 
   // Göğüs: pronotum + mezonotum kamburu, metanotal oluk, propodeum
   const tho = {
@@ -294,7 +352,7 @@ function buildAnt(size) {
       return { col: mixRgb([116, 56, 34], [66, 32, 22], clamp01(n + v * 0.25)).map((q) => q * (0.85 + f * 0.3)), height: n * 2.4 + f, rough: 0.44, ao: 1 };
     },
     eye: [12, 9, 8],
-  });
+  }, skin);
   return { b, legs, feelers, tex, coat: 0.30, hit: { size: [0.15, 0.13, 0.42], at: [0, Y, 0.02] }, footprint: [0.24, 0.78] };
 }
 
@@ -302,15 +360,16 @@ function buildAnt(size) {
 // YEDİ NOKTALI UĞUR BÖCEĞİ (Coccinella septempunctata)
 // ============================================================================
 
-function buildLadybug(size) {
+function buildLadybug(size, skin = null) {
   const b = new MeshBuilder(), Y = 0.060;
   const dome = {
     z0: -0.225, len: 0.625, y: Y, rows: 48, cols: 56, power: 2.5, soft: 0.56,
     half: (t) => 0.305 * Math.pow(Math.max(0, 4 * t * (1 - t)), 0.40) * lerp(0.97, 1.0, t),
     top: (t) => 0.262 * Math.pow(Math.max(0, 4 * t * (1 - t)), 0.52), belly: (t) => 0.034 * Math.pow(Math.max(0, 4 * t * (1 - t)), 0.4),
   };
+  if (skin) widen(dome, skin.widthRatio(0.39));
   const black = color(0x1a1716);
-  b.loft({ ...dome, uvOf: A(0.315), col: WHITE, under: black, disp: (x) => -0.007 * bump(x, 0.0075) });
+  b.loft({ ...dome, uvOf: A(0.315 * (skin ? skin.widthRatio(0.39) : 1)), col: WHITE, under: black, disp: (x) => -0.007 * bump(x, 0.0075) });
   // Pronotum ve baş
   const pron = {
     z0: -0.318, len: 0.185, y: Y + 0.014, rows: 26, cols: 36, power: 2.6, soft: 0.6,
@@ -369,7 +428,7 @@ function buildLadybug(size) {
       return { col: mixRgb([20, 17, 17], [232, 220, 194], clamp01(pale)).map((q) => q * (0.9 + n * 0.15)), height: n - p * 1.4, rough: 0.26 + p * 0.15, ao: 1 };
     },
     leg: (s, v) => { const n = noise(s * 12, v * 80); return { col: [26 + n * 16, 21 + n * 12, 19 + n * 9], height: n * 2, rough: 0.42, ao: 1 }; },
-  });
+  }, skin);
   return { b, legs, feelers, tex, coat: 0.9, coatRough: 0.10, hit: { size: [0.32, 0.26, 0.38], at: [0, Y + 0.06, 0.02] }, footprint: [0.60, 0.78] };
 }
 
@@ -377,18 +436,20 @@ function buildLadybug(size) {
 // KIRMIZI KADİFE AKAR (Trombidiidae)
 // ============================================================================
 
-function buildMite(size) {
+function buildMite(size, skin = null) {
   const b = new MeshBuilder(), Y = 0.105;
   const body = {
     z0: -0.265, len: 0.625, y: Y, rows: 48, cols: 48, soft: 0.62,
     half: (t) => (0.205 * bump(t - 0.32, 0.30) + 0.225 * bump(t - 0.76, 0.24)) * Math.pow(Math.max(0, 4 * t * (1 - t)), 0.36),
     top: (t) => (0.150 * bump(t - 0.34, 0.30) + 0.150 * bump(t - 0.76, 0.26)) * Math.pow(Math.max(0, 4 * t * (1 - t)), 0.42), belly: (t) => 0.082 * Math.pow(Math.max(0, 4 * t * (1 - t)), 0.4),
   };
+  if (skin?.shape) { const h = skin.outline; body.half = (t) => h(t) * body.len * Math.sqrt(Math.min(1, t / 0.03)) * Math.sqrt(Math.min(1, (1 - t) / 0.03)); }
   const fold = (x, t) => {
     const lump = (fbm(x * 16 + 4, t * 9) - 0.5) * 0.030;
     return lump - 0.016 * bump(t - 0.52 - 0.6 * x * x, 0.030) - 0.010 * bump(t - 0.70 - 0.8 * x * x, 0.022) - 0.010 * bump(Math.abs(x) - 0.075 - t * 0.05, 0.016) * smooth(0.3, 0.45, t);
   };
-  b.loft({ ...body, uvOf: A(0.240), col: WHITE, under: color(0xb89890), disp: fold });
+  const wide = Math.max(...Array.from({ length: 33 }, (_, i) => body.half(i / 32))) * 1.02;
+  b.loft({ ...body, uvOf: A(wide), col: WHITE, under: color(0xb89890), disp: fold });
   const red = color(0xe8e0e0), deep = color(0xa89898);
   // Gnathosoma + saplı gözler + palpler
   b.tube([{ c: [0, Y - 0.018, -0.235], r: [0.034, 0.042], col: deep }, { c: [0, Y - 0.026, -0.290], r: [0.024, 0.028], col: deep }, { c: [0, Y - 0.034, -0.330], r: [0.010, 0.010], col: deep }, { c: [0, Y - 0.036, -0.338], r: [0.001, 0.001], col: deep }], [0, -0.15, -1], BODY_BONE, 10, CHITIN);
@@ -404,17 +465,17 @@ function buildMite(size) {
   ], Y - 0.036, { femurZ: 0.36, tarsusZ: -0.16, yawAmp: 0.26, liftAmp: 0.20, sensor: true });
   legs.forEach((l, i) => addLeg(b, l, i, { R: [0.026, 0.0215, 0.0195, 0.0130], swell: 0.10, claws: false, hairs: 130, hairLen: 0.012, hairCol: 0xc03a24 }));
   // Kadife: çok sayıda kısa, sık kıl
-  addFur(b, { ...body, top: (t) => body.top(t) * 0.985 }, 5200, { length: 0.0165, width: 0.0014, lean: 0.35, seed: 21, belowToo: true, colFn: (q, t, i) => color(0x7a100a).lerp(color(0xd84a2c), hash2(i, 99) * 0.75) });
+  addFur(b, { ...body, top: (t) => body.top(t) * 0.985 }, 5200, { length: 0.0165, width: 0.0014, lean: 0.35, seed: 21, belowToo: true, colFn: skin ? (q, t, i) => skin.fur(q, t).multiplyScalar(0.8 + hash2(i, 99) * 0.7) : (q, t, i) => color(0x7a100a).lerp(color(0xd84a2c), hash2(i, 99) * 0.75) });
 
   const tex = paintAtlas(size, {
     rear: (x, t) => {
-      const n = fbm(x * 8, t * 11), f = noise(x * 80, t * 80), g = clamp01(-fold(x * 0.24, t) * 45);
+      const n = fbm(x * 8, t * 11), f = noise(x * 80, t * 80), g = clamp01(-fold(x * wide, t) * 45);
       return { col: mixRgb([158, 26, 17], [108, 14, 11], clamp01(n * 0.8 + g)).map((v) => v * (0.7 + f * 0.5)), height: n * 4 + f * 3, rough: 0.95, ao: 1 - g * 0.5 };
     },
     front: () => ({ col: [150, 26, 16], height: 0, rough: 0.9, ao: 1 }),
     leg: (s, v) => { const n = fbm(s * 6, v * 40), f = noise(s * 16, v * 150); return { col: mixRgb([166, 32, 20], [116, 18, 13], n).map((q) => q * (0.72 + f * 0.5)), height: n * 3 + f * 2.5, rough: 0.92, ao: 1 }; },
     eye: [30, 4, 4],
-  });
+  }, skin);
   return { b, legs, feelers: [], tex, coat: 0, hit: { size: [0.27, 0.2, 0.36], at: [0, Y, 0.04] }, footprint: [0.46, 0.66] };
 }
 
@@ -470,12 +531,15 @@ const BUILDERS = {
   ladybug_insect: { build: buildLadybug, gait: 'ladybug' },
   velvet_mite: { build: buildMite, gait: 'mite' },
 };
+const TEMPLATE_OF = { spider: 'garden_spider', ant: 'field_ant', beetle: 'ladybug_insect', mite: 'velvet_mite' };
+const skins = new Map();      // özel kimlik → { id: şablon, skin }
 const cache = new Map();
 
 function getAssets(id, size) {
   const key = `${id}@${size}`;
   if (cache.has(key)) return cache.get(key);
-  const r = BUILDERS[id].build(size);
+  const custom = skins.get(id);
+  const r = BUILDERS[custom ? custom.id : id].build(size, custom?.skin);
   const assets = {
     geometry: r.b.build(), legs: r.legs, feelers: r.feelers, hit: r.hit, footprint: r.footprint,
     material: makeMaterial(r.tex, { clearcoat: r.coat, clearcoatRoughness: r.coatRough ?? 0.35 }),
@@ -484,7 +548,23 @@ function getAssets(id, size) {
   return assets;
 }
 
-export const hasInsectModel = (id) => id in BUILDERS;
+export const hasInsectModel = (id) => id in BUILDERS || skins.has(id);
+
+/** Kullanıcının işaretlediği fotoğrafı örümcek/karınca/böcek/akar iskeletine giydirir. */
+export async function registerPhotoInsect(id, model) {
+  const [top, detail] = await Promise.all([loadImage(model.top), loadImage(model.detail)]);
+  releasePhotoInsect(id);
+  skins.set(id, { id: TEMPLATE_OF[model.kind], skin: createSkin(model.kind, model, top, detail) });
+}
+
+export function releasePhotoInsect(id) {
+  for (const [key, a] of [...cache]) {
+    if (!key.startsWith(`${id}@`)) continue;
+    disposeAssets(a);
+    cache.delete(key);
+  }
+  skins.delete(id);
+}
 
 export async function preloadInsectModels() {
   for (const id of Object.keys(BUILDERS)) {
@@ -495,5 +575,5 @@ export async function preloadInsectModels() {
 
 export function createInsectModel(id, texSize = 512) {
   const assets = getAssets(id, texSize);
-  return { ...instantiate(assets), footprint: assets.footprint, gait: BUILDERS[id].gait };
+  return { ...instantiate(assets), footprint: assets.footprint, gait: BUILDERS[skins.get(id)?.id ?? id].gait };
 }

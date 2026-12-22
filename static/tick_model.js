@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {
   clamp01, lerp, smooth, bump, mixRgb, rgb, color, hash2, noise, fbm, pits,
-  MeshBuilder, bakeMaps, makeMaterial, solveStance, instantiate, BODY_BONE, boneOf,
+  MeshBuilder, bakeMaps, makeMaterial, solveStance, instantiate, BODY_BONE, boneOf, loadImage, imageSampler, disposeAssets,
 } from './creature_kit.js';
 
 // ============================================================================
@@ -105,15 +105,6 @@ const STRIP_JOINTS = {
 
 const photos = { images: {}, outlines: null };
 
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
-    const im = new Image();
-    im.onload = () => resolve(im);
-    im.onerror = () => reject(new Error(url));
-    im.src = url;
-  });
-}
-
 let photosReady = null;
 function loadPhotos() {
   photosReady ??= (async () => {
@@ -129,25 +120,6 @@ function loadPhotos() {
     photos.outlines = outlines;            // yalnızca hepsi geldiyse kullanılır
   })().catch((e) => console.warn('Kene fotoğraf dokuları yüklenemedi, çizim dokular kullanılacak:', e.message));
   return photosReady;
-}
-
-// Fotoğrafı istenen boyda piksel dizisine çevirir; (u, v) ile çift doğrusal örneklenir
-function pixels(key, w, h) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const x = c.getContext('2d', { willReadFrequently: true });
-  x.imageSmoothingQuality = 'high';
-  x.drawImage(photos.images[key], 0, 0, w, h);
-  const d = x.getImageData(0, 0, w, h).data;
-  return (u, v) => {
-    const fx = clamp01(u) * w - 0.5, fy = clamp01(v) * h - 0.5;
-    const x0 = Math.max(0, Math.floor(fx)), y0 = Math.max(0, Math.floor(fy));
-    const x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
-    const tx = clamp01(fx - x0), ty = clamp01(fy - y0);
-    const a = (y0 * w + x0) * 4, b = (y0 * w + x1) * 4, e = (y1 * w + x0) * 4, f = (y1 * w + x1) * 4;
-    const m = (k) => lerp(lerp(d[a + k], d[b + k], tx), lerp(d[e + k], d[f + k], tx), ty);
-    return [m(0), m(1), m(2)];
-  };
 }
 
 // ============================================================================
@@ -251,12 +223,17 @@ function dorsal(sp, x, t) {
 function buildTextures(sp, size) {
   const ph = photos.outlines;
   const bw = Math.round(size * BODY_U), lw = size - bw;
-  const top = sp.photo && ph ? pixels(`${sp.id}_top`, bw, size) : null;
+  const top = sp.photo && ph ? imageSampler(photos.images[`${sp.id}_top`], bw, size) : null;
   const source = sp.photo ? sp.id : sp.donor;
-  const detail = ph ? pixels(`${source}_detail`, bw, size) : null;
+  const detail = ph ? imageSampler(photos.images[`${source}_detail`], bw, size) : null;
   const donor = ph ? ph[source] : null;
-  const strip = ph ? pixels(`${sp.leg.strip}_leg`, lw, size) : null;
+  const strip = ph ? imageSampler(photos.images[`${sp.leg.strip}_leg`], lw, size) : null;
   const mouthCol = rgb(sp.colMouth);
+  // Bacak rengi kullanıcının fotoğrafından geliyorsa şeridin yalnızca açık-koyu dokusu kullanılır
+  let stripMean = 0;
+  if (strip && sp.leg.color) {
+    for (let k = 0; k < 200; k++) { const c = strip(0.2 + (k % 10) * 0.066, (k + 0.5) / 200); stripMean += (c[0] + c[1] + c[2]) / 600; }
+  }
 
   return bakeMaps(size, [BODY_U], (u, v) => {
     if (u >= BODY_U) {
@@ -272,7 +249,7 @@ function buildTextures(sp, size) {
       const pore = pits(s * 9, v * 62) * smooth(0.02, 0.12, s) * smooth(0.02, 0.12, 1 - s);
       const k = 0.94 + grain * 0.75 + fiber * 0.22 - pore * 0.18;
       return {
-        col: grade(c, sp.leg.tint, 1.12, 0.66).map((x) => x * k),
+        col: (stripMean ? sp.leg.color.map((q) => q * (0.35 + 0.65 * lum / stripMean)) : grade(c, sp.leg.tint, 1.12, 0.66)).map((x) => x * k),
         height: lum * 0.03 + grain * 4 + fiber * 1.6 - pore * 2.2,
         rough: clamp01(sp.rough + 0.12 + pore * 0.2 - grain * 0.3), ao: 1 - pore * 0.35,
       };
@@ -526,6 +503,41 @@ export async function preloadTickModels(ids = []) {
     getSpeciesAssets(id, 512);
     await new Promise((r) => setTimeout(r));
   }
+}
+
+/**
+ * Kullanıcının işaretlediği fotoğraftan kene türü tanımlar (sunucu: /api/photo-model).
+ * model: { outline, top, detail, legColor, thickness 0..1 (aç → kan emmiş), colorsOnly }
+ */
+export async function registerPhotoTick(id, model) {
+  const [, top, detail] = await Promise.all([loadPhotos(), loadImage(model.top), loadImage(model.detail)]);
+  releasePhotoTick(id);
+  photos.images[`${id}_top`] = top;
+  photos.images[`${id}_detail`] = detail;
+  photos.outlines ??= {};
+  photos.outlines[id] = model.outline;
+  const f = clamp01(model.thickness ?? 0.2), len = lerp(0.50, 0.62, f);
+  const front = model.outline.halfWidth[2] * len, mouthLen = Math.max(0.05, model.outline.mouth * len);
+  const basis = Math.min(0.055, Math.max(0.034, front * 0.62));
+  SPECIES[id] = {
+    photo: true, gain: [1.04, 1.0, 0.94], gamma: 1.06, sat: 0.95, relief: lerp(9, 5, f),
+    len, top: lerp(0.070, 0.190, f), belly: lerp(0.050, 0.140, f),
+    mouth: { basis: [basis, mouthLen * 0.30], palp: [basis * 0.60, basis * 0.34, mouthLen * 0.72] },
+    leg: { len: lerp(0.80, 0.70, f), r: lerp(0.0285, 0.0260, f), strip: 'rhipicephalus_bursa', tint: [0.7, 0.7, 0.7], color: model.legColor },
+    colMouth: 0x7c2c0e, rough: 0.38, coat: 0.30,
+  };
+}
+
+export function releasePhotoTick(id) {
+  for (const [key, a] of [...assetCache]) {
+    if (!key.startsWith(`${id}@`)) continue;
+    disposeAssets(a);
+    assetCache.delete(key);
+  }
+  delete SPECIES[id];
+  delete photos.images[`${id}_top`];
+  delete photos.images[`${id}_detail`];
+  if (photos.outlines) delete photos.outlines[id];
 }
 
 /** Tek bir kene bireyi. texSize: sahada 512, yakın incelemede 1024. */

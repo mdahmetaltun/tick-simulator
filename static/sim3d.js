@@ -14,12 +14,15 @@ import {
 } from './meadow_scene.js';
 import {
   createCreatureRig,
+  registerPhotoModel,
+  releasePhotoModel,
   initBehaviorState,
   stepCreatureBiology,
 } from './creatures3d.js';
 import { preloadTickModels } from './tick_model.js';
 import { preloadInsectModels } from './insect_models.js';
 import { createSpecimenViewer } from './specimen_viewer.js';
+import { createPhotoModeler } from './photo_modeler.js';
 
 // ============================================================================
 // KeneLazer 3B Fotogerçekçi Optik Kamera & Gerçek PyTorch ResNet18 Simülatörü
@@ -74,6 +77,7 @@ const eventLogs = [];
 let spawnTimer = 0;
 
 // ---- DOM Referansları ----
+const modelDialog = document.getElementById('modelDialog');
 const webglCanvas = document.getElementById('webglCanvas');
 const hudCanvas = document.getElementById('hudCanvas');
 const hudCtx = hudCanvas.getContext('2d');
@@ -1145,10 +1149,37 @@ const viewer = createSpecimenViewer({
   onSpawn: (spec) => {
     if (spawnSpecimen(spec, false)) addLog(`Manuel eklendi: ${spec.name} (${spec.size_mm} mm)`, 'skip');
   },
+  onDelete: async (spec) => {
+    const r = await fetch(`/api/custom-specimen/${spec.id}`, { method: 'DELETE' });
+    if (!r.ok) throw new Error('Örnek silinemedi. Yeniden dene.');
+    for (let i = entities.length - 1; i >= 0; i--) {
+      if (entities[i].spec.id !== spec.id) continue;
+      if (entities[i] === activeTarget) releaseTarget('new');
+      scene.remove(entities[i].group);
+      entities[i].rig.dispose?.();
+      entities.splice(i, 1);
+    }
+    catalog = catalog.filter(s => s.id !== spec.id);
+    enabledSpecIds.delete(spec.id);
+    releasePhotoModel(spec.id);
+    renderSpecimenList();
+    updateActiveCount();
+    addLog(`Silindi: ${spec.name}`, 'skip');
+  },
   onToggle: (isOpen) => {
     document.querySelectorAll('#camSwitcher .cam-btn').forEach(b => {
       b.classList.toggle('active', isOpen ? b.id === 'btnViewer' : b.dataset.cam === state.camMode);
     });
+  },
+});
+// ---- Fotoğraftan 3B canlı ----
+const modeler = createPhotoModeler({
+  onCreated: (spec) => {
+    catalog.unshift(spec);
+    enabledSpecIds.add(spec.id);
+    renderSpecimenList();
+    spawnSpecimen(spec, false);
+    addLog(`Fotoğraftan 3B yapıldı ve sahaya bırakıldı: ${spec.name}`, 'skip');
   },
 });
 document.getElementById('btnViewer').addEventListener('click', () => viewer.open());
@@ -1318,6 +1349,17 @@ function bindControls() {
   fileInput.addEventListener('change', async () => {
     if (!fileInput.files.length) return;
     const f = fileInput.files[0];
+    const kind = document.getElementById('customCat').value;
+    if (kind !== 'debris') {
+      const name = document.getElementById('customName').value.trim() || f.name.replace(/\.[^.]+$/, '');
+      try {
+        await modeler.open(f, { name, kind });
+      } catch (err) {
+        addLog(err.message, 'warn');
+      }
+      fileInput.value = '';
+      return;
+    }
     const fd = new FormData();
     fd.append('file', f);
     fd.append('name', document.getElementById('customName').value || f.name.replace(/\.[^.]+$/, ''));
@@ -1405,6 +1447,9 @@ async function init() {
     const others = catalog.filter(s => s.category !== 'tick');
     await preloadTickModels(ticks.map(s => s.id).filter(id => !id.startsWith('custom_')));
     await preloadInsectModels();
+    for (const s of catalog.filter(s => s.model)) {
+      await registerPhotoModel(s).catch(() => addLog(`3B modeli açılamadı: ${s.name}`, 'warn'));
+    }
     if (ticks[0]) spawnSpecimen(ticks[0], false);
     if (others[0]) spawnSpecimen(others[0], false);
     if (ticks[2]) spawnSpecimen(ticks[2], true);
@@ -1419,7 +1464,7 @@ async function init() {
     requestAnimationFrame(animate);
     const dt = Math.min(0.05, (nowMs - lastMs) / 1000);
     lastMs = nowMs;
-    if (viewer.isOpen()) return;
+    if (viewer.isOpen() || modelDialog.open) return;
 
     if (!state.paused) {
       stepSimulation(dt);

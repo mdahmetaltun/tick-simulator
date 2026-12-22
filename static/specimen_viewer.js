@@ -30,7 +30,7 @@ const INFO = {
   dry_leaf_debris: 'Rüzgârla sürüklenen cansız parça. Sistemin buna ateş etmemesi gerekir.',
 };
 
-export function createSpecimenViewer({ getCatalog, onSpawn, onToggle }) {
+export function createSpecimenViewer({ getCatalog, onSpawn, onDelete, onToggle }) {
   const $ = (id) => document.getElementById(id);
   const root = $('viewer3d'), canvas = $('viewerCanvas'), stage = $('viewerStage'), list = $('viewerList');
   let renderer = null, scene, camera, controls, sun, floor;
@@ -143,14 +143,15 @@ export function createSpecimenViewer({ getCatalog, onSpawn, onToggle }) {
 
     $('viewerName').textContent = spec.name;
     $('viewerSub').textContent = spec.subtitle || '';
-    $('viewerText').textContent = INFO[spec.id] || 'Yüklediğin fotoğraftan oluşturulan kabartma. Tam 3B model yalnızca katalogdaki türler için var.';
+    $('viewerText').textContent = INFO[spec.id] || (spec.model ? (spec.model.colorsOnly ? 'Kendi fotoğrafından yapıldı: renkler fotoğraftan, biçim hazır iskeletten.' : 'Kendi fotoğrafından yapıldı: gövde ve desen fotoğraftan, bacaklar hazır iskeletten.') : 'Yüklediğin fotoğraftan oluşturulan kabartma. Tam 3B model yalnızca katalogdaki türler için var.');
     $('viewerSize').textContent = `${String(spec.size_mm).replace('.', ',')} mm`;
     $('viewerLegs').textContent = rig.legs.length || '—';
     $('viewerFire').textContent = spec.category === 'tick' ? `${spec.pulses_required} darbe` : 'Ateş yok';
     $('viewerFire').className = spec.category === 'tick' ? 'fire-yes' : 'fire-no';
     $('viewerPhoto').src = spec.sprite_url;
     $('viewerPhoto').alt = `${spec.name}, katalog görseli`;
-    $('viewerCaption').textContent = PHOTO_TEXTURED.has(spec.id) ? 'Modelin dokusu bu fotoğraftan alındı' : 'Katalog görseli';
+    $('viewerCaption').textContent = PHOTO_TEXTURED.has(spec.id) || spec.model ? 'Modelin dokusu bu fotoğraftan alındı' : 'Katalog görseli';
+    $('viewerDelete').hidden = !spec.model;
     $('viewerMotion').hidden = !rig.legs.length;
     list.querySelectorAll('button').forEach((b) => {
       const on = b.dataset.id === spec.id;
@@ -251,6 +252,19 @@ export function createSpecimenViewer({ getCatalog, onSpawn, onToggle }) {
   $('viewerRotate').addEventListener('click', () => setRotate(!controls.autoRotate));
   $('viewerBackdrop').addEventListener('click', () => setBackdrop(root.classList.contains('light-stage') ? 'dark' : 'light'));
   $('viewerSpawn').addEventListener('click', () => { onSpawn(current); closeViewer(); });
+  $('viewerDelete').addEventListener('click', async () => {
+    const spec = current;
+    if (!confirm(`${spec.name} ve dosyaları kalıcı olarak silinsin mi?`)) return;
+    try {
+      const rig = entity;
+      await onDelete(spec);
+      if (rig === entity) { scene.remove(entity.rig.root); entity.rig.dispose?.(); entity = null; }
+      renderList();
+      selectById(null);
+    } catch (e) {
+      $('viewerText').textContent = e.message;
+    }
+  });
   $('viewerClose').addEventListener('click', closeViewer);
   window.addEventListener('keydown', (ev) => {
     if (!open || ev.target.matches?.('input, select, textarea')) return;
