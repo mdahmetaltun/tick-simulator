@@ -18,7 +18,7 @@ export const CFG = {
   scanAlt: 0.50, inspectAlt: 0.30, transitAlt: 2.45, laneGap: 0.45, scanSpeed: 0.5,
   frameStep: 0.12,              // iki tarama karesi arasında alınan yol (m)
   halfAlong: 0.155, halfAcross: 0.275,
-  suspectP: 0.30,               // hızlı bakışta inceleme başlatan olasılık
+  suspectP: 0.05,               // hızlı bakışta inceleme başlatan olasılık (yalnız zeminden yükselen lekede)
   maxScanLag: 0.24, lookLag: 0.12, aimLag: 0.04,   // algı sonucu bu kadar gecikirse benzetim saati bekler (s)
   looksPerFrame: 6, inspectTries: 7, minTries: 4,
   minRelief: 0.8,               // çevresinden bu kadar yükselmeyen leke zemin desenidir (mm)
@@ -174,13 +174,14 @@ export class Mission {
       this.ask(this.sense.looks(this.body.lens, fresh), this.cfg.maxScanLag, (res) => {
         res.forEach((r, i) => {
           const c = r.found ? { ...fresh[i], x: r.x, z: r.z, sizeMm: r.sizeMm } : fresh[i];
-          if (r.found && r.p >= this.cfg.suspectP) { if (!this.queue.some((o) => this.near(o, c, 6))) this.queue.push({ ...c, p: r.p, ray: fresh[i].ray }); } else this.visited.push({ x: c.x, z: c.z, t: this.t });
+          if (r.found && r.p >= this.cfg.suspectP && !this.isFlat(r)) { if (!this.queue.some((o) => this.near(o, c, 6))) this.queue.push({ ...c, p: r.p, ray: fresh[i].ray }); } else this.visited.push({ x: c.x, z: c.z, t: this.t });
         });
         if (this.queue.length && this.state === 'scan') { this.resumeAt = { x: this.body.pos.x, z: this.body.pos.z }; this.act.emit('suspect', { n: this.queue.length }); this.nextTarget(); }
       });
     });
   }
 
+  isFlat(r) { return r.relief != null && r.relief < this.cfg.minRelief; }
   near(a, b, mm) { return Math.hypot(a.x - b.x, a.z - b.z) < mm / 1000 * this.scale; }
 
   /** Az önce bakılan yere ya da vurulmuş keneye yeniden bakılmaz. */
@@ -218,7 +219,7 @@ export class Mission {
     this.ask(this.sense.inspect(this.body.lens, t), this.cfg.lookLag, (r) => {
       if (this.state !== 'inspect') return;
       t.tries++;
-      if (r.found && r.relief != null && r.relief < this.cfg.minRelief) r = { ...r, p: 0 };
+      if (r.found && this.isFlat(r)) { r = { ...r, p: 0 }; t.flat = (t.flat || 0) + 1; }
       // Yanındaki başka bir lekeye sıçradıysa bu hedefin karesi değildir
       t.home ??= { x: t.x, z: t.z }; if (r.found && !this.near(r, t.home, 14)) r = { ...r, found: false };
       // Yaprak yalnız küçültür: boy için en büyük ölçüm geçerlidir, doz ona göre verilir
@@ -227,7 +228,7 @@ export class Mission {
       t.streak = r.found && r.p >= this.thresholds.t_high ? t.streak + 1 : 0;
       this.act.emit('look', { p: r.found ? r.p : 0, streak: t.streak, tries: t.tries });
       if (t.streak >= 2) { if (this.manual) this.set('confirm'); else this.beginFire(); return; }
-      if (t.tries >= this.cfg.inspectTries || (t.tries >= this.cfg.minTries && t.best < 0.5) || (t.tries >= 2 && t.best < 0.10)) {
+      if (t.tries >= this.cfg.inspectTries || (t.tries >= this.cfg.minTries && t.best < 0.5) || (t.flat >= 2 && t.best < 0.10)) {
         if (t.best >= 0.5) { this.stats.unsure++; this.finish('kararsız'); } else { this.stats.rejected++; this.finish('kene değil'); }
       }
     });
@@ -281,7 +282,7 @@ export class Mission {
       if (!t.check) { t.check = { ...r, t: this.t }; return; }
       const moved = Math.hypot(r.x - t.check.x, r.z - t.check.z) * 1000 / this.scale;
       t.x = r.x; t.y = r.y; t.z = r.z;
-      if (moved < 0.6 && r.dark < t.dark0 * 0.80) { this.kills.push({ x: t.x, z: t.z, t: this.t, sizeMm: t.sizeMm, p: t.best }); this.stats.kills++; this.act.emit('kill', { x: t.x, y: t.y, z: t.z, sizeMm: t.sizeMm, p: t.best }); this.finish('vuruldu'); return; }
+      if (moved < 0.6 && r.dark < t.dark0 * 0.88) { this.kills.push({ x: t.x, z: t.z, t: this.t, sizeMm: t.sizeMm, p: t.best }); this.stats.kills++; this.act.emit('kill', { x: t.x, y: t.y, z: t.z, sizeMm: t.sizeMm, p: t.best }); this.finish('vuruldu'); return; }
       if (t.salvos < this.cfg.maxSalvos) this.beginFire(); else { this.stats.unsure++; this.finish('doğrulanamadı'); }
     });
   }

@@ -26,6 +26,8 @@ const scene = new THREE.Scene();
 let garden, drone, wildlife, sensors, visitors, fx, cams, composer, renderPass, mission, thresholds, seed = 1, speed = 1, paused = false, scale = 3;
 let truth;
 // Canlı ekranda saat algıyı beklemez: drone gerçekteki gibi yavaşlar ya da asılı kalır
+// Sunumda büyütülen keneyi yapraklar daha çok böler: eşik 0,90. Ölçüm yapılan Test modunda modelin kendi eşiği geçerlidir
+const SHOW = { t_high: 0.90, t_low: 0.05 };
 const LIVE = { maxScanLag: 4, lookLag: 2, aimLag: 0.3 };
 
 function fail(text) { $('loading').classList.remove('off'); $('loading').innerHTML = ''; const b = document.createElement('strong'); b.textContent = 'Drone simülasyonu açılamadı'; const s = document.createElement('span'); s.textContent = text; $('loading').append(b, s); }
@@ -91,7 +93,7 @@ function newGarden() {
   visitors.clear(); fx.clear(); sensors.scale = scale;
   truth = { ticks, killed: 0, wrong: new Set(), missed: 0, finishes: [] };
   mission = new Mission({
-    area: area(), obstacles: OBSTACLES, pad: { x: PAD.x, y: PAD.y + LENS_Y, z: PAD.z }, thresholds, manual: $('manual').checked, scale,
+    area: area(), obstacles: OBSTACLES, pad: { x: PAD.x, y: PAD.y + LENS_Y, z: PAD.z }, thresholds: testMode() ? thresholds : SHOW, manual: $('manual').checked, scale,
     sense: { scan: (l, y) => sensors.scan(l, y), looks: (l, t) => sensors.looks(l, t), inspect: (l, t, k) => sensors.inspect(l, t, k), radar: () => visitors.nearest(mission.body.pos) },
     act: { ground: gardenHeight, pulse, emit }, cfg: manualClock ? {} : LIVE,
   });
@@ -206,7 +208,7 @@ function drawLook(r) {
   if (!r.probs) return;
   [...$('bars').children].forEach((d, i) => { d.children[1].textContent = pct(r.probs[i]); d.children[2].style.setProperty('--v', r.probs[i]); });
   const top = r.probs.indexOf(Math.max(...r.probs));
-  $('verdict').textContent = !r.found ? 'Görüntüde canlı bulunamadı' : top === 2 ? (r.p >= thresholds.t_high ? `Kene, yaklaşık ${num(r.sizeMm, 1)} mm` : 'Kene olabilir, ateş eşiğinin altında') : `${NAMES[top]}, ateş edilmez`;
+  $('verdict').textContent = !r.found ? 'Görüntüde canlı bulunamadı' : top === 2 ? (r.p >= mission.thresholds.t_high ? `Kene, yaklaşık ${num(r.sizeMm, 1)} mm` : 'Kene olabilir, ateş eşiğinin altında') : `${NAMES[top]}, ateş edilmez`;
 }
 function drawScan({ preview, targets }) {
   const c = $('scanView'), g = c.getContext('2d'); g.drawImage(preview, 0, 0, c.width, c.height); preview.close();

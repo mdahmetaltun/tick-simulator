@@ -19,7 +19,7 @@ KeneLazer optik kene mücadele sisteminin (`kenelazer-sunum`) ve eğitilmiş PyT
 Sabit cihazın direğindeki platformdan kalkan bir drone, 15 × 10 m'lik ev bahçesini 50 cm yükseklikten tarar, şüphelilerin üstüne iner ve kene olduğuna emin olursa lazerle vurur.
 
 - **Kenelerin yerini bilmez.** 4K tarama karesinden renk ve biçime bakarak aday bulur (`static/drone/detector.js`), dar açılı kamerayla hızlıca bakar, şüpheliyse 30 cm'ye iner. Kararı `models/drone/` içindeki 10 Aralık 2026 modeli verir (`drone_service.py`). Üst üste iki karede ateş eşiğini geçmeyen hiçbir şeye ateş edilmez.
-- **Sunum modu:** kene boyu 1–6 kat büyütülür. **Test modu:** boy ve hız gerçek ölçüde kilitlidir; yalnız bu modun sonuçları ölçüm sayılır.
+- **Sunum modu:** kene boyu 1–6 kat büyütülür, ateş eşiği 0,90'dır. **Test modu:** boy ve hız gerçek ölçüde kilitlidir, modelin kendi eşiği (0,977) geçerlidir; yalnız bu modun sonuçları ölçüm sayılır.
 - **Güvenlik:** 4 m içine insan ya da hayvan girince lazer kapanır, drone yükselir ve bölge boşaldıktan sonra 60 sn kilitli kalır. İstenirse her atış elle onaylanır.
 - **Kameralar:** otomatik, takip, drone gözü, yakın çekim, serbest.
 - **Yanlış alarm denetimi:** model, toprak desenine de "kene" diyebiliyor. Mesafe ölçer lekenin çevresinden en az 0,8 mm yükseldiğini görmezse ateş edilmez.

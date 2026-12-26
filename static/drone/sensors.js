@@ -146,12 +146,19 @@ export class Sensors {
     return shots.map((s) => { const own = probs.slice(k, k += s.b64.length); const by = own.map((q, i) => i).sort((a, b) => own[a][2] - own[b][2]); s.pick = own[by[0]][2] >= 0.35 ? by.at(-1) : by[0]; s.best = by.at(-1); s.own = own; return own[s.pick]; });
   }
 
+  /** Lekenin ortası ile çevresinde sekiz nokta ölçülür: çevreden yükselmeyen leke canlı değil, zeminin desenidir. */
+  async profile(s, t) {
+    const span = 2 * Math.tan(s.cam.fov * Math.PI / 360) * s.eye.distanceTo(t) * 1000 / this.scale, ring = Math.max(2.2, s.sizeMm * 0.85) / span, u = s.x / LOOK_PX, v = s.y / LOOK_PX;
+    const [pt, ...around] = await this.range(s.cam, [{ u, v }, ...Array.from({ length: 8 }, (_, i) => ({ u: u + Math.cos(i * 0.785) * ring, v: v + Math.sin(i * 0.785) * ring }))]);
+    return { pt, relief: (pt.y - around.map((q) => q.y).sort((a, b) => a - b)[2]) * 1000 / this.scale };      // mm; en alçak üçüncü nokta: yapraklar zemini yüksek göstermesin
+  }
+
   async looks(lens, targets) {
     const shots = await Promise.all(targets.map((t) => this.close(lens, t, Math.min(32, Math.max(20, t.sizeMm * 5)), true)));
-    const probs = await this.ai(shots);
+    const [probs, forms] = await Promise.all([this.ai(shots), Promise.all(shots.map((s, i) => (s.found ? this.profile(s, targets[i]) : { relief: null })))]);
     const out = shots.map((s, i) => {
       const k = (targets[i].y - s.eye.y) / s.dir.y;
-      return { found: s.found, p: probs[i][2], probs: probs[i], sizeMm: s.sizeMm, x: s.eye.x + s.dir.x * k, y: targets[i].y, z: s.eye.z + s.dir.z * k };
+      return { found: s.found, p: probs[i][2], probs: probs[i], sizeMm: s.sizeMm, relief: forms[i].relief, x: s.eye.x + s.dir.x * k, y: targets[i].y, z: s.eye.z + s.dir.z * k };
     });
     const top = out.reduce((b, o, i) => (o.found && o.p > (out[b]?.p ?? -1) ? i : b), 0);
     this.onLook({ preview: shots[top].previews[shots[top].pick], ...out[top], quick: true });
@@ -162,11 +169,7 @@ export class Sensors {
   async inspect(lens, t, track = false) {
     const s = await this.close(lens, t, Math.min(32, Math.max(18, t.sizeMm * 4)), !track);
     const flat = () => s.eye.clone().addScaledVector(s.dir, (t.y - s.eye.y) / s.dir.y);
-    // Orta nokta ve çevresinde sekiz nokta: çevreden yükselmeyen leke canlı değil, zeminin desenidir
-    const span = 2 * Math.tan(s.cam.fov * Math.PI / 360) * s.eye.distanceTo(t) * 1000 / this.scale, ring = Math.max(2.2, s.sizeMm * 0.85) / span, u = s.x / LOOK_PX, v = s.y / LOOK_PX;
-    const spots = [{ u, v }, ...Array.from({ length: 8 }, (_, i) => ({ u: u + Math.cos(i * 0.785) * ring, v: v + Math.sin(i * 0.785) * ring }))];
-    const [[pt, ...around], probs] = await Promise.all([track ? [flat()] : this.range(s.cam, spots), track ? null : this.ai([s])]);
-    const relief = around.length ? (pt.y - around.map((q) => q.y).sort((a, b) => a - b)[2]) * 1000 / this.scale : null;      // mm; en alçak üçüncü nokta: yapraklar zemini yüksek göstermesin
+    const [m, probs] = await Promise.all([track ? { pt: flat(), relief: null } : this.profile(s, t), track ? null : this.ai([s])]), { pt, relief } = m;
     // Ölçüm bir yaprağa denk geldiyse eski yükseklik geçerlidir
     if (Math.abs(pt.y - t.y) > 0.012 * this.scale && t.tries) pt.copy(flat());
     if (relief > 0.8 && s.found) s.pick = s.best;                    // zeminden yükselen bir cisim: yanlış alarmın asıl kaynağı olan toprak deseni elendi
