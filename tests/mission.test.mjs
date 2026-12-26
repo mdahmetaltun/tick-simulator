@@ -104,3 +104,13 @@ test('ilk hızlı bakışta seçilemeyen keneye başka açıdan bir kez daha bak
     if (!kills) assert.equal(seen.length, 2);
   }
 });
+
+test('atış sırasında kene belirgin kararıp öyle kalırsa kalan darbeler atılmaz; tek karelik gölge atışı kesmez', async () => {
+  for (const [dead, spent] of [[true, [5, 7]], [false, [9, 40]]]) {
+    const c = [tick(1.2, 0.5)], { m, log } = rig({ creatures: c }), inspect = m.sense.inspect; let n = 0;
+    m.sense.inspect = async (l, t, track) => { const r = await inspect(l, t, track); if (!dead && r.found) r.dark = track && m.state === 'fire' && ++n === 4 ? 40 : 100; return r; };
+    m.start(); await run(m, () => m.state === 'done' || log.some((e) => e.type === 'state' && e.state === 'verify'));
+    const shots = log.filter((e) => e.type === 'pulse').length;
+    assert.ok(shots >= spent[0] && shots <= spent[1], `darbe ${shots}`);
+  }
+});

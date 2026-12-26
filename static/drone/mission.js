@@ -23,7 +23,7 @@ export const CFG = {
   quickLooks: 1, lookShift: 0.08,   // seçilemeyen yere en çok bu kadar kez, en az bu kadar kayarak bakılır (m)
   looksPerFrame: 6, inspectTries: 7, minTries: 4,
   minRelief: 0.8,               // çevresinden bu kadar yükselmeyen leke zemin desenidir (mm)
-  pulseGap: 0.10, pulseJ: 0.10, maxSalvos: 4,
+  pulseGap: 0.10, pulseJ: 0.10, maxSalvos: 4, burntAt: 0.80,
   safeRadius: 4.0, lockTime: 60, safeAlt: 2.6,
   flightTime: 18 * 60, reserve: 0.18, chargeTime: 25,
   clearance: 0.36,
@@ -259,7 +259,7 @@ export class Mission {
   beginFire() {
     const t = this.target;
     if (this.lock > 0) return;
-    t.pulses = pulsesFor(t.sizeMm); t.fired = 0; t.salvos++; t.dark0 ??= t.dark; t.nextPulse = 0.2; t.fixT = undefined; t.seenT = 0;
+    t.pulses = pulsesFor(t.sizeMm); t.fired = 0; t.salvos++; t.dark0 ??= t.dark; t.nextPulse = 0.2; t.fixT = undefined; t.seenT = 0; t.burnt = 0;
     this.act.emit('fire', { pulses: t.pulses, sizeMm: t.sizeMm, p: t.best }); this.set('fire');
   }
 
@@ -277,6 +277,8 @@ export class Mission {
       const step = this.t - shotT + dt, gap = shotT - (t.fixT ?? -9), v = gap < 0.4 ? { x: (r.x - t.x) / gap, z: (r.z - t.z) / gap } : { x: 0, z: 0 };
       if (Math.hypot(v.x, v.z) > 0.03 * this.scale) v.x = v.z = 0;                               // kene bu kadar hızlı olamaz: ölçüm sıçradı
       Object.assign(t, { x: r.x, y: r.y, z: r.z, fixT: shotT, seenT: this.stateT, nextPulse: this.stateT + this.cfg.pulseGap - dt });
+      t.burnt = r.dark < t.dark0 * this.cfg.burntAt ? t.burnt + 1 : 0;
+      if (t.burnt >= 2) { t.check = null; t.lost = 0; this.set('verify'); return; }                // karardı ve öyle kaldı: kalan darbeler boşa gitmesin, doğrulansın
       if (gap > 0.4) { t.nextPulse = this.stateT; return; }                                       // ilk kare yalnız hız ölçer
       this.act.pulse(this.body.lens, { x: r.x + v.x * step, y: r.y, z: r.z + v.z * step }, this.cfg.pulseJ);
       this.stats.shots++; this.stats.joule += this.cfg.pulseJ;
