@@ -1,0 +1,12 @@
+{
+  "t_high": 0.95,
+  "t_low": 0.08427903056144714,
+  "calibrated_on": "dev",
+  "min_recall_target": null,
+  "class_names": [
+    "diger_bocek",
+    "mite",
+    "kene",
+    "alakasiz"
+  ]
+}
