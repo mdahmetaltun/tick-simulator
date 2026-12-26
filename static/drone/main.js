@@ -26,6 +26,8 @@ const scene = new THREE.Scene();
 
 let garden, drone, wildlife, sensors, visitors, fx, cams, composer, renderPass, mission, thresholds, seed = 1, speed = 1, paused = false, scale = 3;
 let truth;
+// Canlı ekranda saat algıyı beklemez: drone gerçekteki gibi yavaşlar ya da asılı kalır
+const LIVE = { maxScanLag: 4, lookLag: 2, aimLag: 0.3 };
 
 function fail(text) { $('loading').classList.remove('off'); $('loading').innerHTML = ''; const b = document.createElement('strong'); b.textContent = 'Drone simülasyonu açılamadı'; const s = document.createElement('span'); s.textContent = text; $('loading').append(b, s); }
 
@@ -39,17 +41,27 @@ async function boot() {
   await Promise.all([preloadTickModels(cat.specimens.filter((s) => s.category === 'tick' && !s.id.startsWith('custom_')).map((s) => s.id)), preloadInsectModels()]);
   drone = createDrone(); scene.add(drone.root);
   wildlife = new Wildlife(scene, cat.specimens, garden.perches); visitors = new Visitors(scene, gardenHeight); fx = new Effects(scene);
-  sensors = new Sensors({ renderer, scene, garden, hidden: [drone.root, fx.group, fx.marks], resolution: Number(params.get('cam')) || 3840 });
+  sensors = new Sensors({ renderer, scene, garden, hidden: [drone.root, fx.group, fx.marks], resolution: Number(params.get('cam')) || 3840, live: false });
   sensors.onScan = drawScan; sensors.onLook = drawLook;
   cams = new ViewCameras($('view'), gardenHeight);
   const size = new THREE.Vector2(); renderer.getDrawingBufferSize(size);
   composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 }));
   renderPass = new RenderPass(scene, cams.cam); composer.addPass(renderPass); composer.addPass(new UnrealBloomPass(size, 0.34, 0.35, 2.2)); composer.addPass(new OutputPass());
   new ResizeObserver(resize).observe(stage); resize();
-  bars(); newGarden(); wire(); render(0);
+  bars(); newGarden(); wire(); await warmUp(); render(0);
   $('loading').classList.add('off'); $('btnStart').disabled = $('btnPause').disabled = false;
   window.droneSim = { get mission() { return mission; }, wildlife, sensors, visitors, cams, garden, advance, render, get truth() { return truth; } };
-  if (!manualClock) requestAnimationFrame(loop);
+  if (!manualClock) { sensors.live = true; requestAnimationFrame(loop); }
+}
+
+/** Bütün gölgelendiriciler yükleme ekranında derlenir: ilk çekimde ve ilk atışta donma olmaz. */
+async function warmUp() {
+  $('loadingTxt').textContent = 'Kameralar ve yapay zekâ ısınıyor';
+  const x = 3, z = 3, y = gardenHeight(x, z), lens = { x, y: y + 0.5, z }, spot = { x, y, z, sizeMm: 3 };
+  visitors.spawn('person'); visitors.spawn('cat'); fx.beam(new THREE.Vector3(x, y + 0.3, z), new THREE.Vector3(x, y, z)); fx.puff(new THREE.Vector3(x, y, z), 1); fx.mark(spot, 'kill'); fx.step(0.01);
+  render(0);
+  await sensors.scan(lens, 0); await sensors.looks(lens, [spot]); await sensors.inspect(lens, spot);
+  visitors.clear(); fx.clear();
 }
 
 function resize() {
@@ -72,7 +84,7 @@ function newGarden() {
   mission = new Mission({
     area: area(), obstacles: OBSTACLES, pad: { x: PAD.x, y: PAD.y + LENS_Y, z: PAD.z }, thresholds, manual: $('manual').checked, scale,
     sense: { scan: (l, y) => sensors.scan(l, y), looks: (l, t) => sensors.looks(l, t), inspect: (l, t, k) => sensors.inspect(l, t, k), radar: () => visitors.nearest(mission.body.pos) },
-    act: { ground: gardenHeight, pulse, emit },
+    act: { ground: gardenHeight, pulse, emit }, cfg: manualClock ? {} : LIVE,
   });
   $('log').innerHTML = ''; $('btnStart').textContent = 'Kalkış'; mapBase(); hud(); drawMap();
 }
@@ -110,12 +122,26 @@ function advance(dt) {
   wildlife.step(dt); visitors.step(dt); fx.step(dt); pose();
   return true;
 }
-let prev = 0, debt = 0, frame = 0;
+let prev = 0, frame = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  const real = Math.min(0.1, (now - prev) / 1000 || 0); prev = now;
-  if (!paused) { debt = Math.min(0.25 * speed, debt + real * speed); const n = Math.min(8, Math.floor(debt / STEP)) || 0; let i = 0; for (; i < n; i++) if (!advance(STEP)) { debt = 0; break; } debt = Math.max(0, debt - i * STEP); }
-  render(real);
+  const gap = (now - prev) / 1000 || 0, real = Math.min(0.1, gap); prev = now;
+  sensors.tick();
+  // Adım, geçen gerçek süreye eşittir: hareket ekran yenilemesiyle birebir akar
+  if (!paused && real) { const n = Math.ceil(real * speed / STEP), dt = real * speed / n; for (let i = 0; i < n && advance(dt); i++); }
+  render(real); pace(gap);
+}
+
+/** Bilgisayar yetişemiyorsa önce çözünürlük, sonra gölge sıklığı düşer. */
+const times = [];
+let shadowEvery = 2;
+function pace(gap) {
+  if (gap <= 0 || gap > 0.25) return;
+  if (times.push(gap) < 60) return;
+  const mid = times.sort((a, b) => a - b)[30]; times.length = 0;
+  if (mid < 0.0195) return;
+  const p = renderer.getPixelRatio();
+  if (p > 0.8) { renderer.setPixelRatio(Math.max(0.8, p * (mid > 0.030 ? 0.75 : 0.87))); resize(); } else shadowEvery = 4;
 }
 
 function pose() {
@@ -140,6 +166,7 @@ function render(real) {
   fx.marks.visible = $('marks').checked && cams.shot !== 'tick';
   const cam = cams.update(real || STEP, mission, scale), own = cams.mode === 'eye' || cams.mode === 'macro';
   drone.root.visible = !own; garden.setView(cam.position, mission.airborne ? mission.body.pos : null);
+  renderer.shadowMap.autoUpdate = manualClock; if (frame % shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
   composer.render(real || STEP); drone.root.visible = true;
   if (frame++ % 6 === 0 || manualClock) { hud(); drawMap(); }
 }
@@ -161,7 +188,7 @@ function drawScan({ preview, targets }) {
   $('scanInfo').textContent = targets.length ? `${targets.length} aday` : 'aday yok';
 }
 
-const mapC = $('map'), mg = mapC.getContext('2d'), base = document.createElement('canvas'); base.width = mapC.width; base.height = mapC.height;
+const painted = {}, mapC = $('map'), mg = mapC.getContext('2d'), base = document.createElement('canvas'); base.width = mapC.width; base.height = mapC.height;
 const K = mapC.width / (GARDEN.x1 - GARDEN.x0), X = (x) => (x - GARDEN.x0) * K, Z = (z) => (z - GARDEN.z0) * K;
 function mapBase() {
   const g = base.getContext('2d'); g.clearRect(0, 0, base.width, base.height); g.fillStyle = '#16233a'; g.fillRect(0, 0, base.width, base.height);
@@ -170,9 +197,14 @@ function mapBase() {
   g.fillStyle = '#9aa5d8'; g.fillRect(X(DEVICE.x) - 4, Z(DEVICE.z) - 4, 8, 8);
 }
 function drawMap() {
+  // Taranan hücreler haritaya bir kez işlenir
+  const c = mission.coverage, s = c.cell * K;
+  if (painted.of !== c) { painted.of = c; painted.cells = new Uint8Array(c.seen.length); painted.count = 0; }
+  if (painted.count !== c.count) {
+    const g = base.getContext('2d'); g.fillStyle = 'rgba(25,227,200,.27)'; painted.count = c.count;
+    for (let k = 0; k < c.seen.length; k++) if (c.seen[k] && !painted.cells[k]) { painted.cells[k] = 1; g.fillRect(X(c.area.x0 + (k % c.nx) * c.cell), Z(c.area.z0 + Math.floor(k / c.nx) * c.cell), s, s); }
+  }
   mg.drawImage(base, 0, 0);
-  const c = mission.coverage; mg.fillStyle = 'rgba(25,227,200,.27)'; const s = c.cell * K;
-  for (let j = 0; j < c.nz; j++) for (let i = 0; i < c.nx; i++) if (c.seen[j * c.nx + i]) mg.fillRect(X(c.area.x0 + i * c.cell), Z(c.area.z0 + j * c.cell), s + 0.5, s + 0.5);
   const dot = (p, r, col) => { mg.fillStyle = col; mg.beginPath(); mg.arc(X(p.x), Z(p.z), r, 0, 6.3); mg.fill(); };
   for (const q of mission.queue) dot(q, 6, '#ffb627'); if (mission.target) dot(mission.target, 6, '#ffb627');
   for (const k of mission.kills) dot(k, 6, '#ff4f6d');

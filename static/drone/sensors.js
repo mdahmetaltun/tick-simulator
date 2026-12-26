@@ -8,95 +8,115 @@ import * as THREE from '../vendor/three.module.min.js';
 // ============================================================================
 
 export const SCAN_FOV = 34.4;                     // dikey; 50 cm'de 55 × 31 cm
-const LOOK_PX = 1024, RANGE_PX = 4, MAX_RANGE = 12;
+const LOOK_PX = 1024, RANGE_W = 1024, RANGE_H = 576, SPOT = 4, MAX_RANGE = 12;
 
-/** Ekranla aynı renkte (ton eşlemeli sRGB) çizilen, okunabilir hedef. */
-function colorTarget(w, h, samples) {
-  const rt = new THREE.WebGLRenderTarget(w, h, { samples, type: THREE.UnsignedByteType, format: THREE.RGBAFormat, generateMipmaps: false });
+/** Görünüm penceresiyle aynı biçimde (doğrusal, kenarı yumuşatılmış) çizim hedefi: aynı gölgelendiriciler kullanılır. */
+const drawTarget = (w, h) => new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType });
+/** Ekranla aynı renkte (ton eşlemeli sRGB), okunabilir hedef. */
+function readTarget(w, h) {
+  const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false });
   rt.texture.internalFormat = 'RGBA8'; rt.texture.colorSpace = THREE.SRGBColorSpace; rt.isXRRenderTarget = true;
   return rt;
 }
+const FULL = 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const quad = (uniforms, fragmentShader) => { const s = new THREE.Scene(), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, vertexShader: FULL, fragmentShader, depthTest: false, depthWrite: false })); m.frustumCulled = false; s.add(m); return { scene: s, u: uniforms }; };
 
 export class Sensors {
-  constructor({ renderer, scene, garden, hidden, resolution = 3840 }) {
-    Object.assign(this, { renderer, scene, garden, hidden });
-    this.scale = 1; this.onScan = this.onLook = () => {};
+  constructor({ renderer, scene, garden, hidden, resolution = 3840, live = true }) {
+    Object.assign(this, { renderer, scene, garden, hidden, live });
+    this.scale = 1; this.onScan = this.onLook = () => {}; this.waiting = [];
     this.scanCam = new THREE.PerspectiveCamera(SCAN_FOV, 16 / 9, 0.05, 6);
     this.lookCam = new THREE.PerspectiveCamera(5, 1, 0.05, 6);
-    this.rangeCam = new THREE.PerspectiveCamera(0.15, 1, 0.04, 1.6);
-    this.lookRT = colorTarget(LOOK_PX, LOOK_PX, 4);
-    this.rangeRT = new THREE.WebGLRenderTarget(RANGE_PX * MAX_RANGE, RANGE_PX, { depthTexture: new THREE.DepthTexture(RANGE_PX * MAX_RANGE, RANGE_PX, THREE.UnsignedIntType) });
-    this.rangeRT.scissorTest = true;
-    this.depthRT = new THREE.WebGLRenderTarget(RANGE_PX * MAX_RANGE, RANGE_PX, { type: THREE.FloatType });
-    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      uniforms: { d: { value: this.rangeRT.depthTexture } }, depthTest: false, depthWrite: false,
-      vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: 'uniform sampler2D d; varying vec2 v; void main(){ gl_FragColor = vec4(texture2D(d, v).r, 0.0, 0.0, 1.0); }',
-    }));
-    this.quadScene = new THREE.Scene(); this.quadScene.add(this.quad); this.quadCam = new THREE.Camera();
+    this.lookRT = drawTarget(LOOK_PX, LOOK_PX); this.lookOut = readTarget(LOOK_PX, LOOK_PX);
+    this.rangeRT = new THREE.WebGLRenderTarget(RANGE_W, RANGE_H, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(RANGE_W, RANGE_H, THREE.UnsignedIntType) });
+    this.depthRT = new THREE.WebGLRenderTarget(SPOT * MAX_RANGE, SPOT, { type: THREE.FloatType, depthBuffer: false });
+    // Renk: her k×k piksel ton eşlemesinden sonra ortalanır (kamera algılayıcısındaki gözek birleştirme)
+    this.develop = quad({ t: { value: null }, k: { value: 1 } }, `uniform sampler2D t; uniform int k;
+      void main(){ vec3 s = vec3(0.0); ivec2 o = ivec2(gl_FragCoord.xy) * k;
+        for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) s += linearToOutputTexel(vec4(toneMapping(texelFetch(t, o + ivec2(i, j), 0).rgb), 1.0)).rgb;
+        gl_FragColor = vec4(s / float(k * k), 1.0); }`);
+    this.spots = quad({ d: { value: this.rangeRT.depthTexture }, p: { value: Array.from({ length: MAX_RANGE }, () => new THREE.Vector2()) }, stride: { value: 1 } }, `uniform highp sampler2D d; uniform vec2 p[${MAX_RANGE}]; uniform float stride;
+      void main(){ ivec2 c = ivec2(gl_FragCoord.xy); vec2 at = p[c.x / ${SPOT}] + (vec2(c.x % ${SPOT}, c.y) - 1.5) * stride;
+        gl_FragColor = vec4(texelFetch(d, ivec2(clamp(at, vec2(0.0), vec2(${RANGE_W - 1}, ${RANGE_H - 1}))), 0).r, 0.0, 0.0, 1.0); }`);
+    this.quadCam = new THREE.Camera();
     this.setResolution(resolution);
-    this.worker = new Worker(new URL('./detector_worker.js', import.meta.url), { type: 'module' });
     this.jobs = new Map(); this.jobId = 0; this.pool = new Map();
-    this.worker.onmessage = ({ data }) => { const j = this.jobs.get(data.id); this.jobs.delete(data.id); if (data.buf) this.give(data.buf); if (data.error) j.reject(new Error(data.error)); else j.resolve(data); };
-    this.worker.onerror = (e) => { for (const j of this.jobs.values()) j.reject(new Error(`Görüntü işleyici: ${e.message}`)); this.jobs.clear(); };
+    const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2));
+    this.workers = Array.from({ length: n }, () => {
+      const w = new Worker(new URL('./detector_worker.js', import.meta.url), { type: 'module' });
+      w.onmessage = ({ data }) => { const j = this.jobs.get(data.id); this.jobs.delete(data.id); if (data.buf) this.give(data.buf); if (data.error) j.reject(new Error(data.error)); else j.resolve(data); };
+      w.onerror = (e) => { for (const j of this.jobs.values()) j.reject(new Error(`Görüntü işleyici: ${e.message}`)); this.jobs.clear(); };
+      return w;
+    });
   }
 
-  setResolution(w) { this.scanRT?.dispose(); this.scanRT = colorTarget(w, Math.round(w * 9 / 16), 4); }
+  setResolution(w) { this.resolution = w; this.scanRTs?.forEach((s) => { s.rt.dispose(); s.out.dispose(); }); this.scanRTs = new Map(); }
+  /** Algılayıcı boyu ve gözek birleştirme: bulucunun çalıştığı ≈3,4 px/mm'ye ekran kartında inilir. */
+  scanTarget(heightM) {
+    const w = this.scale >= 2 ? Math.min(1920, this.resolution) : this.resolution, h = Math.round(w * 9 / 16);
+    const mm = h / (2 * Math.tan(SCAN_FOV * Math.PI / 360) * heightM * 1000), k = Math.min(4, Math.max(1, Math.round(mm * this.scale / 3.4))), key = `${w}/${k}`;
+    if (!this.scanRTs.has(key)) this.scanRTs.set(key, { rt: drawTarget(w, h), out: readTarget(Math.floor(w / k), Math.floor(h / k)), k });
+    return { ...this.scanRTs.get(key), pxPerMm: mm / k };
+  }
+
+  /** Canlı ekranda her kareye en çok bir kamera çekimi düşer; görüntü duraklamaz. */
+  slot() { return this.live && !document.hidden ? new Promise((r) => this.waiting.push(r)) : null; }
+  tick() { this.waiting.shift()?.(); }
+
   take(n) { return this.pool.get(n)?.pop() || new Uint8Array(n); }
   give(buf) { const n = buf.byteLength; if (!this.pool.has(n)) this.pool.set(n, []); if (this.pool.get(n).length < 8) this.pool.get(n).push(new Uint8Array(buf)); }
-  post(msg, transfer) { const id = ++this.jobId; return new Promise((resolve, reject) => { this.jobs.set(id, { resolve, reject }); this.worker.postMessage({ id, ...msg }, transfer); }); }
+  post(msg, transfer) { const id = ++this.jobId; return new Promise((resolve, reject) => { this.jobs.set(id, { resolve, reject }); this.workers[id % this.workers.length].postMessage({ id, ...msg }, transfer); }); }
 
   /** Kendi gövdemizi, işaretleri ve ışını gizleyip sahneyi hedefe çizer. */
   pass(draw, eye) {
-    const r = this.renderer, shown = this.hidden.map((o) => o.visible), rt = r.getRenderTarget(), auto = r.shadowMap.autoUpdate;
-    this.hidden.forEach((o) => { o.visible = false; }); r.shadowMap.autoUpdate = false;
-    this.garden.setView(eye);
+    const r = this.renderer, shown = this.hidden.map((o) => o.visible), rt = r.getRenderTarget(), { autoUpdate, needsUpdate } = r.shadowMap;
+    this.hidden.forEach((o) => { o.visible = false; }); r.shadowMap.autoUpdate = r.shadowMap.needsUpdate = false;
+    this.garden.setView(eye); this.garden.setFar(false);
     draw(r);
-    r.setRenderTarget(rt); r.shadowMap.autoUpdate = auto; this.hidden.forEach((o, i) => { o.visible = shown[i]; });
+    r.setRenderTarget(rt); Object.assign(r.shadowMap, { autoUpdate, needsUpdate }); this.garden.setFar(true); this.hidden.forEach((o, i) => { o.visible = shown[i]; });
   }
 
-  async shoot(rt, cam) {
-    this.pass((r) => { r.setRenderTarget(rt); r.render(this.scene, cam); }, cam.position);
-    const px = this.take(rt.width * rt.height * 4);
-    await this.renderer.readRenderTargetPixelsAsync(rt, 0, 0, rt.width, rt.height, px);
+  async shoot(rt, out, cam, k = 1) {
+    await this.slot();
+    this.pass((r) => {
+      r.setRenderTarget(rt); r.render(this.scene, cam);
+      this.develop.u.t.value = rt.texture; this.develop.u.k.value = k; r.setRenderTarget(out); r.render(this.develop.scene, this.quadCam);
+    }, cam.position);
+    const px = this.take(out.width * out.height * 4);
+    await this.renderer.readRenderTargetPixelsAsync(out, 0, 0, out.width, out.height, px);
     return px.buffer;
   }
 
-  /** Mesafe ölçer: verilen doğrultulardaki ilk yüzeyin noktaları. */
-  async range(eye, dirs) {
-    const cam = this.rangeCam, n = Math.min(MAX_RANGE, dirs.length), rt = this.rangeRT;
-    cam.position.copy(eye); cam.up.set(1, 0, 0);
-    this.pass((r) => {
-      for (let i = 0; i < n; i++) {
-        cam.lookAt(eye.x + dirs[i].x, eye.y + dirs[i].y, eye.z + dirs[i].z);
-        rt.viewport.set(i * RANGE_PX, 0, RANGE_PX, RANGE_PX); rt.scissor.copy(rt.viewport);
-        r.setRenderTarget(rt); r.render(this.scene, cam);
-      }
-      r.setRenderTarget(this.depthRT); r.render(this.quadScene, this.quadCam);
-    }, eye);
-    const W = RANGE_PX * MAX_RANGE, px = new Float32Array(W * RANGE_PX * 4);
-    await this.renderer.readRenderTargetPixelsAsync(this.depthRT, 0, 0, W, RANGE_PX, px);
-    const { near, far } = cam;
-    return dirs.slice(0, n).map((d, i) => {
+  /** Mesafe ölçer: kameranın gördüğü noktalarda (u, v: 0-1, sol üstten) ilk yüzeyin yeri. */
+  async range(cam, spots) {
+    await this.slot();
+    const n = Math.min(MAX_RANGE, spots.length), rt = this.rangeRT, w = Math.round(RANGE_H * cam.aspect), W = SPOT * MAX_RANGE;
+    rt.viewport.set(0, 0, w, RANGE_H);
+    for (let i = 0; i < n; i++) this.spots.u.p.value[i].set(spots[i].u * w, (1 - spots[i].v) * RANGE_H);
+    this.spots.u.stride.value = cam.fov < 15 ? 5 : 1;
+    this.pass((r) => { r.setRenderTarget(rt); r.render(this.scene, cam); r.setRenderTarget(this.depthRT); r.render(this.spots.scene, this.quadCam); }, cam.position);
+    const px = new Float32Array(W * SPOT * 4);
+    await this.renderer.readRenderTargetPixelsAsync(this.depthRT, 0, 0, W, SPOT, px);
+    const { near, far } = cam, fwd = cam.getWorldDirection(new THREE.Vector3());
+    return spots.slice(0, n).map((p, i) => {
       const v = [];
-      for (let y = 0; y < RANGE_PX; y++) for (let x = 0; x < RANGE_PX; x++) v.push(px[(y * W + i * RANGE_PX + x) * 4]);
+      for (let y = 0; y < SPOT; y++) for (let x = 0; x < SPOT; x++) v.push(px[(y * W + i * SPOT + x) * 4]);
       v.sort((a, b) => a - b);
-      const z = near * far / (far - v[v.length >> 1] * (far - near));
-      return new THREE.Vector3().copy(d).multiplyScalar(z).add(eye);
+      const z = near * far / (far - v[v.length >> 1] * (far - near)), d = this.ray(cam, p.u, p.v, 1, 1);
+      return d.multiplyScalar(z / d.dot(fwd)).add(cam.position);
     });
   }
 
   ray(cam, px, py, W, H) { return new THREE.Vector3(px / W * 2 - 1, 1 - py / H * 2, 0.5).unproject(cam).sub(cam.position).normalize(); }
 
   async scan(lens, yaw) {
-    const cam = this.scanCam.clone(), rt = this.scanRT, ground = this.garden.height(lens.x, lens.z);
+    const cam = this.scanCam.clone(), scale = this.scale, { rt, out, k, pxPerMm } = this.scanTarget(lens.y - this.garden.height(lens.x, lens.z)), W = out.width, H = out.height;
     cam.position.set(lens.x, lens.y, lens.z); cam.up.set(Math.sin(yaw), 0, Math.cos(yaw)); cam.lookAt(lens.x, lens.y - 1, lens.z); cam.updateMatrixWorld();
-    const pxPerMm = rt.height / (2 * Math.tan(SCAN_FOV * Math.PI / 360) * (lens.y - ground) * 1000), scale = this.scale;
-    const buf = await this.shoot(rt, cam);
-    const res = await this.post({ type: 'scan', buf, W: rt.width, H: rt.height, pxPerMm, scale }, [buf]);
-    const found = res.found.filter((c) => c.score > 0), eye = cam.position;
-    const pts = found.length ? await this.range(eye, found.map((c) => this.ray(cam, c.x, c.y, rt.width, rt.height))) : [];
-    const targets = found.map((c, i) => ({ x: pts[i].x, y: pts[i].y, z: pts[i].z, sizeMm: c.sizeMm, score: c.score, u: c.x / rt.width, v: c.y / rt.height }));
+    const buf = await this.shoot(rt, out, cam, k);
+    const res = await this.post({ type: 'scan', buf, W, H, pxPerMm, scale }, [buf]);
+    const found = res.found.filter((c) => c.score > 0).map((c) => ({ ...c, u: c.x / W, v: c.y / H }));
+    const pts = found.length ? await this.range(cam, found) : [];
+    const targets = found.map((c, i) => ({ x: pts[i].x, y: pts[i].y, z: pts[i].z, sizeMm: c.sizeMm, score: c.score, u: c.u, v: c.v }));
     this.onScan({ preview: res.preview, targets, pxPerMm });
     return { targets };
   }
@@ -105,9 +125,9 @@ export class Sensors {
   async close(lens, t, spanMm, classify) {
     const cam = this.lookCam.clone(), eye = cam.position.set(lens.x, lens.y, lens.z), dist = eye.distanceTo(t), span = spanMm * this.scale / 1000;
     cam.fov = 2 * Math.atan(span / 2 / dist) * 180 / Math.PI; cam.up.set(0, 0, -1); cam.lookAt(t.x, t.y, t.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    const buf = await this.shoot(this.lookRT, cam);
+    const buf = await this.shoot(this.lookRT, this.lookOut, cam);
     const res = await this.post({ type: 'look', buf, W: LOOK_PX, pxPerMm: LOOK_PX / (span * 1000), scale: this.scale, classify }, [buf]);
-    return { ...res, eye, dir: this.ray(cam, res.x, res.y, LOOK_PX, LOOK_PX) };
+    return { ...res, eye, cam, dir: this.ray(cam, res.x, res.y, LOOK_PX, LOOK_PX) };
   }
 
   /** Her çekimin iki kadrajını modele sorar. Kadrajlar kenede uzlaşırsa yükseği, uzlaşmazsa düşüğü geçerlidir. */
@@ -135,7 +155,7 @@ export class Sensors {
   async inspect(lens, t, track = false) {
     const s = await this.close(lens, t, Math.min(32, Math.max(18, t.sizeMm * 4)), !track);
     const flat = () => s.eye.clone().addScaledVector(s.dir, (t.y - s.eye.y) / s.dir.y);
-    const [[pt], probs] = await Promise.all([track ? [flat()] : this.range(s.eye, [s.dir]), track ? null : this.ai([s])]);
+    const [[pt], probs] = await Promise.all([track ? [flat()] : this.range(s.cam, [{ u: s.x / LOOK_PX, v: s.y / LOOK_PX }]), track ? null : this.ai([s])]);
     // Ölçüm bir yaprağa denk geldiyse eski yükseklik geçerlidir
     if (Math.abs(pt.y - t.y) > 0.012 * this.scale && t.tries) pt.copy(flat());
     const out = { found: s.found, p: probs ? probs[0][2] : 0, probs: probs?.[0], x: pt.x, y: pt.y, z: pt.z, sizeMm: s.sizeMm, dark: s.dark };

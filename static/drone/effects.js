@@ -28,7 +28,7 @@ export class Effects {
     this.core = add(new THREE.CylinderGeometry(0.0009, 0.0006, 1, 10, 1, true), new THREE.Color(3.2, 4.0, 6.0), 1);
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial([[0, 'rgba(255,255,255,1)'], [0.12, 'rgba(170,200,255,.7)'], [0.35, 'rgba(70,100,255,.16)'], [0.65, 'rgba(50,80,255,.04)'], [1, 'rgba(40,60,255,0)']]), color: new THREE.Color(1.6, 2.0, 3.6), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
     this.light = new THREE.PointLight(0x4f74ff, 0, 0.5, 2);
-    this.group.add(this.flash, this.light);
+    this.group.add(this.flash); scene.add(this.light);           // ışık sayısı değişirse bütün gölgelendiriciler yenilenir: hep sahnede durur
     this.beamT = 0; this.puffs = [];
     this.puffTex = radial([[0, 'rgba(225,228,232,.5)'], [0.5, 'rgba(215,220,226,.2)'], [1, 'rgba(210,215,222,0)']]);
     this.suspectMat = new THREE.SpriteMaterial({ map: ring('#ffb627', false), sizeAttenuation: false, depthTest: false, transparent: true, fog: false, toneMapped: false });

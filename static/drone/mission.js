@@ -19,7 +19,7 @@ export const CFG = {
   frameStep: 0.12,              // iki tarama karesi arasında alınan yol (m)
   halfAlong: 0.155, halfAcross: 0.275,
   suspectP: 0.30,               // hızlı bakışta inceleme başlatan olasılık
-  maxScanLag: 0.24,             // tarama sonucu bu kadar gecikirse benzetim saati bekler (s)
+  maxScanLag: 0.24, lookLag: 0.12, aimLag: 0.04,   // algı sonucu bu kadar gecikirse benzetim saati bekler (s)
   looksPerFrame: 6, inspectTries: 7, minTries: 4,
   pulseGap: 0.10, pulseJ: 0.10, maxSalvos: 4,
   safeRadius: 4.0, lockTime: 60, safeAlt: 2.6,
@@ -214,7 +214,7 @@ export class Mission {
     this.settle = gap < 0.015 && this.body.speed < 0.04 ? (this.settle || 0) + dt : 0;
     if (this.busy || this.settle < 0.18) return;
     this.settle = 0;
-    this.ask(this.sense.inspect(this.body.lens, t), 0.12, (r) => {
+    this.ask(this.sense.inspect(this.body.lens, t), this.cfg.lookLag, (r) => {
       if (this.state !== 'inspect') return;
       t.tries++;
       // Yanındaki başka bir lekeye sıçradıysa bu hedefin karesi değildir
@@ -238,7 +238,7 @@ export class Mission {
     const t = this.target;
     if (this.busy || this.t - (t.trackT ?? -9) < every) return;
     t.trackT = this.t;
-    this.ask(this.sense.inspect(this.body.lens, t, true), 0.05, (r) => { if (this.target === t && r.found) { t.x = r.x; t.y = r.y; t.z = r.z; t.dark = r.dark; } });
+    this.ask(this.sense.inspect(this.body.lens, t, true), this.cfg.lookLag, (r) => { if (this.target === t && r.found) { t.x = r.x; t.y = r.y; t.z = r.z; t.dark = r.dark; } });
   }
 
   beginFire() {
@@ -257,7 +257,7 @@ export class Mission {
     if (this.stateT - (t.seenT ?? 0) > 1.5) { t.check = null; this.set('verify'); return; }      // hedef gözden kayboldu
     if (this.busy || this.stateT < t.nextPulse || this.body.speed > 0.05) return;                 // yalnız asılı dururken
     const shotT = this.t;
-    this.ask(this.sense.inspect(this.body.lens, t, true), 0.04, (r) => {
+    this.ask(this.sense.inspect(this.body.lens, t, true), this.cfg.aimLag, (r) => {
       if (this.state !== 'fire' || this.target !== t || this.lock > 0 || !r.found || !this.near(r, t, 4)) return;      // 4 mm'den uzağa sıçrayan leke başka bir şeydir
       const step = this.t - shotT + dt, gap = shotT - (t.fixT ?? -9), v = gap < 0.4 ? { x: (r.x - t.x) / gap, z: (r.z - t.z) / gap } : { x: 0, z: 0 };
       if (Math.hypot(v.x, v.z) > 0.03 * this.scale) v.x = v.z = 0;                               // kene bu kadar hızlı olamaz: ölçüm sıçradı
@@ -273,7 +273,7 @@ export class Mission {
   verify(dt) {
     const t = this.target; this.over(dt);
     if (this.busy || this.stateT < 0.6 || (t.check && this.t - t.check.t < 1.1)) return;
-    this.ask(this.sense.inspect(this.body.lens, t, true), 0.12, (r) => {
+    this.ask(this.sense.inspect(this.body.lens, t, true), this.cfg.lookLag, (r) => {
       if (this.state !== 'verify') return;
       if (!r.found || !this.near(r, t, 12)) { t.check = null; t.lost = (t.lost || 0) + 1; if (t.lost > 6) { this.stats.unsure++; this.finish('doğrulanamadı'); } return; }
       if (!t.check) { t.check = { ...r, t: this.t }; return; }

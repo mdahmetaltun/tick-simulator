@@ -98,6 +98,20 @@ function mesh(geo, mat, x = 0, y = 0, z = 0, parent = null, cast = true) {
   return m;
 }
 
+/** Serpilmiş bitkileri 12 bölgeye ayırır: kameranın görmediği bölge çizilmez. */
+function cells(src) {
+  const NX = 4, NZ = 3, groups = Array.from({ length: NX * NZ }, () => []), m = src.instanceMatrix.array, col = src.instanceColor?.array;
+  const at = (v, a, b, n) => Math.min(n - 1, Math.max(0, Math.floor((v - a) / (b - a) * n)));
+  for (let i = 0; i < src.count; i++) groups[at(m[i * 16 + 14], GARDEN.z0, GARDEN.z1, NZ) * NX + at(m[i * 16 + 12], GARDEN.x0, GARDEN.x1, NX)].push(i);
+  return groups.filter((g) => g.length).map((g) => {
+    const im = new THREE.InstancedMesh(src.geometry, src.material, g.length);
+    if (col) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(g.length * 3), 3);
+    g.forEach((i, k) => { im.instanceMatrix.array.set(m.subarray(i * 16, i * 16 + 16), k * 16); if (col) im.instanceColor.array.set(col.subarray(i * 3, i * 3 + 3), k * 3); });
+    im.castShadow = src.castShadow; im.receiveShadow = true;
+    return im;
+  });
+}
+
 // ---- Çit, kapı ve ev cephesi ----
 function buildFence() {
   const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.86 });
@@ -205,7 +219,7 @@ function leafCloud(points, geo, rnd, size, hue) {
     im.setMatrixAt(i, o.matrix);
     const v = 0.65 + rnd() * 0.75, y = rnd() * 0.4; im.setColorAt(i, c.setRGB(hue[0] * v * (1 + y), hue[1] * v, hue[2] * v));
   });
-  im.castShadow = im.receiveShadow = true; im.frustumCulled = false;
+  im.castShadow = im.receiveShadow = true;
   return im;
 }
 function branchTube(pts, r0, r1, mat) {
@@ -329,11 +343,11 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
     if (j === 7) await new Promise((r) => setTimeout(r));   // sayfa donmasın
   }
   // Çitin dışındaki çayır
-  const far = grassLayer({
-    count: Math.round(150000 * quality), segs: 3, uniforms, materials, height: gardenHeight, tuft: [6, 8], size: 0.24, width: 0.013, dryRate: 0.20, seed: 991, shadow: false,
-    place: (rnd) => { const a = rnd() * 6.283, r = 6 + rnd() ** 0.7 * 15, x = Math.cos(a) * r * 1.15, z = Math.sin(a) * r; return Math.abs(x) < 7.7 && z < 5.2 && z > -14 || z < -4.9 && Math.abs(x - 1) < 6 ? null : { x, z, scale: 1 }; },
-  });
-  scene.add(far.mesh);
+  const farParts = Array.from({ length: 10 }, (_, k) => grassLayer({
+    count: Math.round(15000 * quality), segs: 3, uniforms, materials, height: gardenHeight, tuft: [6, 8], size: 0.24, width: 0.013, dryRate: 0.20, seed: 991 + k, shadow: false,
+    place: (rnd) => { const a = (k + rnd()) * 0.6283, r = 6 + rnd() ** 0.7 * 15, x = Math.cos(a) * r * 1.15, z = Math.sin(a) * r; return Math.abs(x) < 7.7 && z < 5.2 && z > -14 || z < -4.9 && Math.abs(x - 1) < 6 ? null : { x, z, scale: 1 }; },
+  }));
+  farParts.forEach(({ mesh: m }, k) => { const a = (k + 0.5) * 0.6283; m.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(Math.cos(a) * 14.5, 0, Math.sin(a) * 13), 11); m.frustumCulled = true; scene.add(m); });
 
   const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, envMapIntensity: 0.4 });
   const dryMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 });
@@ -341,7 +355,7 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
   const spot = (test) => (r) => { const x = GARDEN.x0 + r() * 15, z = GARDEN.z0 + r() * 10; return !onMat(x, z, 0.04) && !isPaved(x, z, 0.02) && test(x, z, r) ? [x, z] : null; };
   const grey = (lo, hi) => (r) => { const v = lo + r() * (hi - lo); return [v, v, v]; };
   const H = gardenHeight, perches = [];
-  const put = (m) => scene.add(m);
+  const put = (m) => { for (const c of cells(m)) scene.add(c); };
   put(scatter(cloverGeometry(), leafMat, 9000, 11, { height: H, tilt: 0.3, scale: (r) => 0.75 + r() * 0.8, tint: grey(0.75, 1.25), place: spot((x, z) => fbm(x * 1.4 + 70, z * 1.4 + 31) > 0.56), shadow: false }));
   put(scatter(plantainGeometry(), leafMat, 260, 17, { height: H, tilt: 0.12, scale: (r) => 0.7 + r() * 0.7, tint: grey(0.8, 1.2), place: spot(() => true) }));
   put(scatter(daisyGeometry(), leafMat, 420, 23, { height: H, tilt: 0.2, scale: (r) => 0.6 + r() * 0.5, place: spot((x, z) => fbm(x * 1.1 + 9, z * 1.1 + 80) > 0.55) }));
@@ -394,12 +408,15 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
 
   return {
     perches, device, setLight, height: gardenHeight,
+    /** Aşağı bakan drone kamerası çitin dışını görmez. */
+    setFar(on) { for (const f of farParts) f.mesh.visible = on; },
     setTime(t) { uniforms.uTime.value = t; },
     setWash(x, y, z, power) { uniforms.uWash.value.set(x, y, z, power); },
     /** Her çizimden önce: karoların yoğunluğunu bakış noktasına göre ayarlar. */
     setView(p, focus = null) {
       for (const t of tiles) {
         const d = Math.hypot(t.cx - p.x, Math.max(0, p.y - 0.8), t.cz - p.z);
+        t.mesh.renderOrder = d * 0.01;                        // yakındaki ot önce: arkasında kalanlar boyanmaz
         t.setCount(Math.min(1, Math.max(0.16, 1.28 - d / 6.5)));
         t.mesh.castShadow = d < 3.2 || (focus && Math.hypot(t.cx - focus.x, t.cz - focus.z) < 1.6);
       }
