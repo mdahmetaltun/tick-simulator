@@ -16,12 +16,12 @@ import { routeAround, planLanes, FlightBody, Coverage, pathLength } from './flig
 
 export const CFG = {
   scanAlt: 0.50, inspectAlt: 0.30, transitAlt: 2.45, laneGap: 0.45, scanSpeed: 0.5,
-  frameStep: 0.15,              // iki tarama karesi arasında alınan yol (m)
+  frameStep: 0.12,              // iki tarama karesi arasında alınan yol (m)
   halfAlong: 0.155, halfAcross: 0.275,
   suspectP: 0.30,               // hızlı bakışta inceleme başlatan olasılık
-  maxScanLag: 0.45,             // tarama sonucu bu kadar gecikirse benzetim saati bekler (s)
-  looksPerFrame: 6, inspectTries: 10, minTries: 4,
-  pulseGap: 0.10, pulseJ: 0.10, maxSalvos: 3,
+  maxScanLag: 0.24,             // tarama sonucu bu kadar gecikirse benzetim saati bekler (s)
+  looksPerFrame: 6, inspectTries: 7, minTries: 4,
+  pulseGap: 0.10, pulseJ: 0.10, maxSalvos: 4,
   safeRadius: 4.0, lockTime: 60, safeAlt: 2.6,
   flightTime: 18 * 60, reserve: 0.18, chargeTime: 25,
   clearance: 0.36,
@@ -217,7 +217,10 @@ export class Mission {
     this.ask(this.sense.inspect(this.body.lens, t), 0.12, (r) => {
       if (this.state !== 'inspect') return;
       t.tries++;
-      if (r.found) { t.x = r.x; t.y = r.y; t.z = r.z; t.sizeMm = r.sizeMm; t.dark = r.dark; }
+      // Yanındaki başka bir lekeye sıçradıysa bu hedefin karesi değildir
+      t.home ??= { x: t.x, z: t.z }; if (r.found && !this.near(r, t.home, 14)) r = { ...r, found: false };
+      // Yaprak yalnız küçültür: boy için en büyük ölçüm geçerlidir, doz ona göre verilir
+      if (r.found) { t.sizeMm = t.seen ? Math.max(t.sizeMm, r.sizeMm) : r.sizeMm; t.seen = true; t.x = r.x; t.y = r.y; t.z = r.z; t.dark = r.dark; }
       t.best = Math.max(t.best, r.found ? r.p : 0); t.last = r;
       t.streak = r.found && r.p >= this.thresholds.t_high ? t.streak + 1 : 0;
       this.act.emit('look', { p: r.found ? r.p : 0, streak: t.streak, tries: t.tries });
@@ -241,7 +244,7 @@ export class Mission {
   beginFire() {
     const t = this.target;
     if (this.lock > 0) return;
-    t.pulses = Math.ceil(pulsesFor(t.sizeMm) * (t.salvos ? 0.6 : 1)); t.fired = 0; t.salvos++; t.dark0 ??= t.dark; t.nextPulse = 0.2; t.fixT = undefined; t.seenT = 0;
+    t.pulses = pulsesFor(t.sizeMm); t.fired = 0; t.salvos++; t.dark0 ??= t.dark; t.nextPulse = 0.2; t.fixT = undefined; t.seenT = 0;
     this.act.emit('fire', { pulses: t.pulses, sizeMm: t.sizeMm, p: t.best }); this.set('fire');
   }
 
@@ -255,7 +258,7 @@ export class Mission {
     if (this.busy || this.stateT < t.nextPulse || this.body.speed > 0.05) return;                 // yalnız asılı dururken
     const shotT = this.t;
     this.ask(this.sense.inspect(this.body.lens, t, true), 0.04, (r) => {
-      if (this.state !== 'fire' || this.target !== t || this.lock > 0 || !r.found) return;
+      if (this.state !== 'fire' || this.target !== t || this.lock > 0 || !r.found || !this.near(r, t, 4)) return;      // 4 mm'den uzağa sıçrayan leke başka bir şeydir
       const step = this.t - shotT + dt, gap = shotT - (t.fixT ?? -9), v = gap < 0.4 ? { x: (r.x - t.x) / gap, z: (r.z - t.z) / gap } : { x: 0, z: 0 };
       if (Math.hypot(v.x, v.z) > 0.03 * this.scale) v.x = v.z = 0;                               // kene bu kadar hızlı olamaz: ölçüm sıçradı
       Object.assign(t, { x: r.x, y: r.y, z: r.z, fixT: shotT, seenT: this.stateT, nextPulse: this.stateT + this.cfg.pulseGap - dt });
@@ -272,7 +275,7 @@ export class Mission {
     if (this.busy || this.stateT < 0.6 || (t.check && this.t - t.check.t < 1.1)) return;
     this.ask(this.sense.inspect(this.body.lens, t, true), 0.12, (r) => {
       if (this.state !== 'verify') return;
-      if (!r.found) { t.check = null; t.lost = (t.lost || 0) + 1; if (t.lost > 6) { this.stats.unsure++; this.finish('doğrulanamadı'); } return; }
+      if (!r.found || !this.near(r, t, 12)) { t.check = null; t.lost = (t.lost || 0) + 1; if (t.lost > 6) { this.stats.unsure++; this.finish('doğrulanamadı'); } return; }
       if (!t.check) { t.check = { ...r, t: this.t }; return; }
       const moved = Math.hypot(r.x - t.check.x, r.z - t.check.z) * 1000 / this.scale;
       t.x = r.x; t.y = r.y; t.z = r.z;

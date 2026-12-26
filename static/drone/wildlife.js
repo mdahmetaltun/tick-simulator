@@ -89,7 +89,7 @@ export class Wildlife {
     } else {
       const y = gardenHeight(e.x, e.z), d = 0.01;
       const n = new THREE.Vector3(gardenHeight(e.x - d, e.z) - gardenHeight(e.x + d, e.z), 2 * d, gardenHeight(e.x, e.z - d) - gardenHeight(e.x, e.z + d)).normalize();
-      g.position.set(e.x, y + 0.0015, e.z);
+      g.position.set(e.x, y + 0.0015 + 0.006 * (this.scale - 1), e.z);     // büyütülmüş canlı çim tabanına gömülmez
       g.quaternion.setFromUnitVectors(UP, n).multiply(new THREE.Quaternion().setFromAxisAngle(UP, e.ang + Math.PI));
     }
   }
@@ -158,10 +158,11 @@ export class Wildlife {
     if (!e.alive) return false;
     e.dose += joule; e.heat = 1; e.hits++;
     const k = Math.min(1, e.dose / e.needJ);
-    for (const m of e.rig.tintMaterials) if (m.emissive) m.emissive.setRGB(0.55 * k, 0.13 * k, 0.02 * k);
+    // Kütikula ısındıkça hafifçe koyulaşır; 2 W'lık kısa darbeler gövdeyi kor gibi parlatmaz
+    for (const m of e.rig.tintMaterials) { m.userData.base ??= m.color.clone(); m.color.copy(m.userData.base).multiplyScalar(1 - 0.12 * k); }
     if (e.dose < e.needJ) return false;
     e.alive = false;
-    for (const m of e.rig.tintMaterials) { m.color.multiplyScalar(0.38); m.emissive?.setHex(0); if ('clearcoat' in m) m.clearcoat = 0.03; }
+    for (const m of e.rig.tintMaterials) { m.color.copy(m.userData.base).multiplyScalar(0.38); m.emissive?.setHex(0); if ('clearcoat' in m) m.clearcoat = 0.03; }
     return true;
   }
 }
