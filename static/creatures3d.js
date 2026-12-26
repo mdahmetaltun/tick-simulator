@@ -303,7 +303,7 @@ function settleOnSlope(root, e, surfaceY) {
   root.quaternion.copy(_tilt).multiply(_yaw.setFromAxisAngle(Y_AXIS, e.ang + Math.PI));
 }
 
-function applyLegKinematics(entity, normSpeed, simTime, twitching = false) {
+export function applyLegKinematics(entity, normSpeed, simTime, twitching = false) {
   const rig = entity.rig;
   const curl = entity.deathCurl || 0;
   const phase = entity.stridePhase;
