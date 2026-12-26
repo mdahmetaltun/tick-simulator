@@ -116,7 +116,7 @@ const DRY = [[0.27, 0.20, 0.080], [0.21, 0.145, 0.060], [0.31, 0.245, 0.110]];
 
 // place(rnd) → { x, z, scale } veya null; tutam tutam yerleştirir
 export function grassLayer({ count, segs, uniforms, height, place, tuft, size, width, dryRate, seed, shadow, materials = null }) {
-  const g = bladeGeometry(segs), rnd = createRng(seed);
+  const g = bladeGeometry(segs), lite = bladeGeometry(2), rnd = createRng(seed);
   const root = new Float32Array(count * 4), shape = new Float32Array(count * 4), tint = new Float32Array(count * 3);
   let n = 0, guard = 0;
   while (n < count && guard++ < count * 6) {
@@ -145,9 +145,7 @@ export function grassLayer({ count, segs, uniforms, height, place, tuft, size, w
       for (let k = 0; k < w; k++) { const t = arr[i * w + k]; arr[i * w + k] = arr[j * w + k]; arr[j * w + k] = t; }
     }
   }
-  g.setAttribute('iRoot', new THREE.InstancedBufferAttribute(root, 4));
-  g.setAttribute('iShape', new THREE.InstancedBufferAttribute(shape, 4));
-  g.setAttribute('iTint', new THREE.InstancedBufferAttribute(tint, 3));
+  for (const [name, arr, w] of [['iRoot', root, 4], ['iShape', shape, 4], ['iTint', tint, 3]]) { const a = new THREE.InstancedBufferAttribute(arr, w); g.setAttribute(name, a); lite.setAttribute(name, a); }
   g.instanceCount = n;
   const { material, depth } = materials || grassMaterials(uniforms);
   const mesh = new THREE.Mesh(g, material);
@@ -155,7 +153,8 @@ export function grassLayer({ count, segs, uniforms, height, place, tuft, size, w
   mesh.castShadow = shadow;
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
-  return { mesh, setCount(f) { g.instanceCount = Math.round(n * f); mesh.visible = f > 0; } };
+  // Uzaktan bakılan yaprak iki parçayla çizilir: biçimi aynı görünür, köşe sayısı yarıya iner
+  return { mesh, setCount(f, far = false) { mesh.geometry = far ? lite : g; mesh.geometry.instanceCount = Math.round(n * f); mesh.visible = f > 0; }, bound(s) { g.boundingSphere = lite.boundingSphere = s; mesh.frustumCulled = true; } };
 }
 
 // ---- Küçük geometri kurucusu: renkli üçgen listesi ----

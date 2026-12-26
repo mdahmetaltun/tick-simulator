@@ -336,8 +336,7 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
       count: Math.round(12500 * quality), segs: 4, uniforms, materials, height: gardenHeight, tuft: [4, 6], size: 0.046, width: 0.0038, dryRate: 0.05, seed: 1000 + i * 31 + j * 7, shadow: true,
       place: (rnd) => { const x = x0 + rnd() * TILE, z = z0 + rnd() * TILE, s = plant(x, z); return s && rnd() > bareness(x, z, 0, BIAS) * 0.85 ? { x, z, scale: s } : null; },
     });
-    layer.mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 0.1, cz), 1.05);
-    layer.mesh.frustumCulled = true;
+    layer.bound(new THREE.Sphere(new THREE.Vector3(cx, 0.1, cz), 1.05));
     scene.add(layer.mesh);
     tiles.push({ ...layer, cx, cz });
     if (j === 7) await new Promise((r) => setTimeout(r));   // sayfa donmasın
@@ -347,7 +346,7 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
     count: Math.round(15000 * quality), segs: 3, uniforms, materials, height: gardenHeight, tuft: [6, 8], size: 0.24, width: 0.013, dryRate: 0.20, seed: 991 + k, shadow: false,
     place: (rnd) => { const a = (k + rnd()) * 0.6283, r = 6 + rnd() ** 0.7 * 15, x = Math.cos(a) * r * 1.15, z = Math.sin(a) * r; return Math.abs(x) < 7.7 && z < 5.2 && z > -14 || z < -4.9 && Math.abs(x - 1) < 6 ? null : { x, z, scale: 1 }; },
   }));
-  farParts.forEach(({ mesh: m }, k) => { const a = (k + 0.5) * 0.6283; m.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(Math.cos(a) * 14.5, 0, Math.sin(a) * 13), 11); m.frustumCulled = true; scene.add(m); });
+  farParts.forEach(({ mesh: m, bound }, k) => { const a = (k + 0.5) * 0.6283; bound(new THREE.Sphere(new THREE.Vector3(Math.cos(a) * 14.5, 0, Math.sin(a) * 13), 11)); scene.add(m); });
 
   const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, envMapIntensity: 0.4 });
   const dryMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 });
@@ -417,7 +416,7 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
       for (const t of tiles) {
         const d = Math.hypot(t.cx - p.x, Math.max(0, p.y - 0.8), t.cz - p.z);
         t.mesh.renderOrder = d * 0.01;                        // yakındaki ot önce: arkasında kalanlar boyanmaz
-        t.setCount(Math.min(1, Math.max(0.16, 1.28 - d / 6.5)));
+        t.setCount(Math.min(1, Math.max(0.16, 1.28 - d / 6.5)), d > 2.6);
         t.mesh.castShadow = d < 3.2 || (focus && Math.hypot(t.cx - focus.x, t.cz - focus.z) < 1.6);
       }
     },

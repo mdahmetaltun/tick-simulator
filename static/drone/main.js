@@ -47,7 +47,7 @@ async function boot() {
   const size = new THREE.Vector2(); renderer.getDrawingBufferSize(size);
   composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 }));
   renderPass = new RenderPass(scene, cams.cam); composer.addPass(renderPass); composer.addPass(new UnrealBloomPass(size, 0.34, 0.35, 2.2)); composer.addPass(new OutputPass());
-  new ResizeObserver(resize).observe(stage); resize();
+  startSharpness(); new ResizeObserver(resize).observe(stage); resize();
   bars(); newGarden(); wire(); await warmUp(); render(0);
   $('loading').classList.add('off'); $('btnStart').disabled = $('btnPause').disabled = false;
   window.droneSim = { get mission() { return mission; }, wildlife, sensors, visitors, cams, garden, advance, render, get truth() { return truth; } };
@@ -132,17 +132,20 @@ function loop(now) {
   render(real); pace(gap);
 }
 
-/** Bilgisayar yetişemiyorsa önce çözünürlük, sonra gölge sıklığı düşer. */
-const times = [];
+/** Bilgisayar yetişemiyorsa çözünürlük, sonra gölge sıklığı düşer; boşa çıkarsa netlik geri gelir. */
+const times = [], sharp = { max: Math.min(devicePixelRatio, Number(params.get('px')) || 1.5), min: 0.8 };
 let shadowEvery = 2;
 function pace(gap) {
   if (gap <= 0 || gap > 0.25) return;
-  if (times.push(gap) < 60) return;
-  const mid = times.sort((a, b) => a - b)[30]; times.length = 0;
-  if (mid < 0.0195) return;
-  const p = renderer.getPixelRatio();
-  if (p > 0.8) { renderer.setPixelRatio(Math.max(0.8, p * (mid > 0.030 ? 0.75 : 0.87))); resize(); } else shadowEvery = 4;
+  if (times.push(gap) < 90) return;
+  const mid = times.sort((a, b) => a - b)[45], p = renderer.getPixelRatio(); times.length = 0;
+  let want = p;
+  if (mid > 0.0195) { if (p <= sharp.min) shadowEvery = 4; want = Math.max(sharp.min, p * Math.max(0.7, Math.sqrt(0.0155 / mid))); sharp.max = Math.max(sharp.min, p * 0.95); }     // bu netlik ağır geldi, oraya dönülmez
+  else if (mid < 0.0125) want = Math.min(sharp.max, p * 1.15);
+  if (Math.abs(want - p) > 0.03) { renderer.setPixelRatio(want); resize(); }
 }
+/** Çok büyük pencerede ilk netlik toplam piksel sayısına göre seçilir. */
+function startSharpness() { if (!manualClock) { renderer.setPixelRatio(Math.min(sharp.max, Math.max(1, Math.sqrt(4.5e6 / (stage.clientWidth * stage.clientHeight))))); } }
 
 function pose() {
   const b = mission.body, l = b.lens, r = drone.root, air = mission.airborne;
@@ -158,7 +161,7 @@ const tilt = { x: 0, z: 0 };
 
 function render(real) {
   if (!mission.t) pose();
-  drone.update(real || STEP, mission.rotor);
+  drone.update((real || STEP) * speed, mission.rotor);
   const lock = mission.lock > 0, firing = mission.state === 'fire';
   drone.setStatus(lock ? 0xff4f6d : firing ? 0x5e88ff : mission.target ? 0xffb627 : 0x19e3c8, firing ? 3 : 2);
   garden.setTime(mission.t);

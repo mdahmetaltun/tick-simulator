@@ -24,7 +24,7 @@ const quad = (uniforms, fragmentShader) => { const s = new THREE.Scene(), m = ne
 export class Sensors {
   constructor({ renderer, scene, garden, hidden, resolution = 3840, live = true }) {
     Object.assign(this, { renderer, scene, garden, hidden, live });
-    this.scale = 1; this.onScan = this.onLook = () => {}; this.waiting = [];
+    this.scale = 1; this.onScan = this.onLook = () => {}; this.waiting = []; this.reads = []; this.buffers = new Map();
     this.scanCam = new THREE.PerspectiveCamera(SCAN_FOV, 16 / 9, 0.05, 6);
     this.lookCam = new THREE.PerspectiveCamera(5, 1, 0.05, 6);
     this.lookRT = drawTarget(LOOK_PX, LOOK_PX); this.lookOut = readTarget(LOOK_PX, LOOK_PX);
@@ -61,7 +61,35 @@ export class Sensors {
 
   /** Canlı ekranda her kareye en çok bir kamera çekimi düşer; görüntü duraklamaz. */
   slot() { return this.live && !document.hidden ? new Promise((r) => this.waiting.push(r)) : null; }
-  tick() { this.waiting.shift()?.(); }
+  tick() {
+    // Aynı karede ya hazır bir görüntü okunur ya da yeni çekim yapılır
+    const gl = this.renderer.getContext(), i = this.reads.findIndex((r) => gl.getSyncParameter(r.sync, gl.SYNC_STATUS) === gl.SIGNALED);
+    if (i >= 0) this.collect(this.reads.splice(i, 1)[0]); else this.waiting.shift()?.();
+  }
+
+  /**
+   * Bağlı hedefi ekran kartı belleğine kopyalatır; kopya bitince okur. Tamponlar
+   * yeniden kullanılır: tarayıcı ancak o zaman ana akışı durdurmadan okuyabilir.
+   */
+  read(w, h, out, type) {
+    const gl = this.renderer.getContext(), size = out.byteLength, buf = this.buffers.get(size)?.pop() || gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    if (!buf.size) { gl.bufferData(gl.PIXEL_PACK_BUFFER, size, gl.STREAM_READ); buf.size = size; }
+    gl.readPixels(0, 0, w, h, gl.RGBA, type, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const job = { buf, out, sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) }; gl.flush();
+    return new Promise((resolve) => {
+      job.resolve = resolve;
+      if (this.live) { this.reads.push(job); return; }
+      const poll = () => { if (gl.clientWaitSync(job.sync, 0, 0) === gl.TIMEOUT_EXPIRED) setTimeout(poll, 4); else this.collect(job); };
+      setTimeout(poll);
+    });
+  }
+  collect({ buf, out, sync, resolve }) {
+    const gl = this.renderer.getContext(); gl.deleteSync(sync);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    if (!this.buffers.has(buf.size)) this.buffers.set(buf.size, []); this.buffers.get(buf.size).push(buf);
+    resolve(out);
+  }
 
   take(n) { return this.pool.get(n)?.pop() || new Uint8Array(n); }
   give(buf) { const n = buf.byteLength; if (!this.pool.has(n)) this.pool.set(n, []); if (this.pool.get(n).length < 8) this.pool.get(n).push(new Uint8Array(buf)); }
@@ -78,12 +106,13 @@ export class Sensors {
 
   async shoot(rt, out, cam, k = 1) {
     await this.slot();
+    const px = this.take(out.width * out.height * 4), gl = this.renderer.getContext(); let done;
     this.pass((r) => {
       r.setRenderTarget(rt); r.render(this.scene, cam);
       this.develop.u.t.value = rt.texture; this.develop.u.k.value = k; r.setRenderTarget(out); r.render(this.develop.scene, this.quadCam);
+      done = this.read(out.width, out.height, px, gl.UNSIGNED_BYTE);
     }, cam.position);
-    const px = this.take(out.width * out.height * 4);
-    await this.renderer.readRenderTargetPixelsAsync(out, 0, 0, out.width, out.height, px);
+    await done;
     return px.buffer;
   }
 
@@ -94,9 +123,9 @@ export class Sensors {
     rt.viewport.set(0, 0, w, RANGE_H);
     for (let i = 0; i < n; i++) this.spots.u.p.value[i].set(spots[i].u * w, (1 - spots[i].v) * RANGE_H);
     this.spots.u.stride.value = cam.fov < 15 ? 5 : 1;
-    this.pass((r) => { r.setRenderTarget(rt); r.render(this.scene, cam); r.setRenderTarget(this.depthRT); r.render(this.spots.scene, this.quadCam); }, cam.position);
-    const px = new Float32Array(W * SPOT * 4);
-    await this.renderer.readRenderTargetPixelsAsync(this.depthRT, 0, 0, W, SPOT, px);
+    const px = new Float32Array(W * SPOT * 4); let done;
+    this.pass((r) => { r.setRenderTarget(rt); r.render(this.scene, cam); r.setRenderTarget(this.depthRT); r.render(this.spots.scene, this.quadCam); done = this.read(W, SPOT, px, r.getContext().FLOAT); }, cam.position);
+    await done;
     const { near, far } = cam, fwd = cam.getWorldDirection(new THREE.Vector3());
     return spots.slice(0, n).map((p, i) => {
       const v = [];
