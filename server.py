@@ -4,6 +4,7 @@
 KeneLazer 3D Optik Kamera & Gerçek AI Simülatör Sunucusu (server.py)
 
 - /                          : 3D WebGL Optik Kafa + Saha Simülatörü
+- /drone                     : Kene avlayan drone simülasyonu (drone_service.py)
 - /api/model-info            : Yüklü ResNet18 4-sınıf + Cins model bilgileri
 - /api/specimens             : Gerçek kene/akar/böcek sprite kataloğu
 - /api/analyze-crop          : 3D HQ Koaksiyel Yakın Kameradan gelen gerçek kırpıntıyı
@@ -32,6 +33,7 @@ from pydantic import BaseModel
 from model_service import load_models, get_model_info, analyze_crop_bytes
 from prepare_specimens import cutout_natural_photo, cutout_dark_field
 import photo_model
+import drone_service
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -45,6 +47,7 @@ os.makedirs(CUSTOM_DIR, exist_ok=True)
 
 app = FastAPI(title="KeneLazer 3D Optik Simülatör", version="1.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.include_router(drone_service.router)
 
 
 @app.on_event("startup")
@@ -55,6 +58,11 @@ async def _startup():
 @app.get("/", response_class=FileResponse)
 async def index():
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+
+
+@app.get("/drone", response_class=FileResponse)
+async def drone_page():
+    return FileResponse(os.path.join(STATIC_DIR, "drone.html"))
 
 
 @app.get("/api/model-info")

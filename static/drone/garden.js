@@ -26,7 +26,7 @@ const SHRUBS = [{ x: -6.5, z: 3.7, r: 0.62 }, { x: 6.5, z: 3.9, r: 0.55 }, { x: 
 // Uçuş engelleri: sabit cihaz kendi matını koruduğu için drone oraya girmez
 export const OBSTACLES = [
   { x: DEVICE.x - 0.28, z: DEVICE.z, r: 0.72, name: 'KeneLazer cihazı' },
-  { x: TREE.x, z: TREE.z, r: 0.17, name: 'ağaç' },
+  { x: TREE.x, z: TREE.z, r: 0.17, canopy: 1.55, name: 'ağaç' },
   ...SHRUBS.map((s) => ({ ...s, name: 'çalı' })),
 ];
 
@@ -393,7 +393,7 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
   }
 
   return {
-    perches, device, setLight,
+    perches, device, setLight, height: gardenHeight,
     setTime(t) { uniforms.uTime.value = t; },
     setWash(x, y, z, power) { uniforms.uWash.value.set(x, y, z, power); },
     /** Her çizimden önce: karoların yoğunluğunu bakış noktasına göre ayarlar. */

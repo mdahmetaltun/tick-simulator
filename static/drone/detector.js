@@ -96,9 +96,40 @@ export function findCandidates(rgba, W, H, { pxPerMm, scale = 1, max = 24, thr =
   return kept;
 }
 
-/** Işın altındaki lekeyi izlemek için: verilen noktaya en yakın aday (mm sınırı içinde). */
-export function nearestCandidate(list, x, y, limitPx) {
-  let best = null, bd = limitPx;
-  for (const c of list) { const d = Math.hypot(c.x - x, c.y - y); if (d < bd) { bd = d; best = c; } }
-  return best;
+const median = (a) => { const b = Float32Array.from(a).sort(); return b[b.length >> 1]; };
+
+/**
+ * Yakın kameradaki canlıyı çerçeveler. Kare küçük olduğundan zemin ölçüsü karenin
+ * ortancasıdır; koyu, yeşil olmayan gövde de (Hyalomma) kızıl bacaklar gibi sayılır.
+ * Yaprağın böldüğü parçalar birleştirilir.
+ * @returns { x, y, sizeMm (gövde boyu kestirimi) } ya da null
+ */
+export function findCreature(rgba, W, { pxPerMm, scale = 1, opt = {} } = {}) {
+  const { thr = 0.20, dk = 0.60, da = 0.05, join = 1.6, minMm2 = 0.7 } = opt;
+  const unit = pxPerMm * scale, k = Math.max(1, Math.round(unit / 9)), u = unit / k;
+  const { A, L, w, h } = planes(rgba, W, W, k), mA = median(A), mL = median(L), on = new Uint8Array(w * h);
+  for (let i = 0; i < on.length; i++) { const a = A[i] - mA; if ((a > thr && L[i] < mL * 1.55) || (a > da && L[i] < mL * dk)) on[i] = 1; }
+  const seen = new Uint8Array(w * h), stack = new Int32Array(w * h), parts = [];
+  for (let s = 0; s < on.length; s++) {
+    if (!on[s] || seen[s]) continue;
+    let top = 0, n = 0, sx = 0, sy = 0; const px = []; stack[top++] = s; seen[s] = 1;
+    while (top) {
+      const i = stack[--top], x = i % w, y = (i - x) / w; n++; sx += x; sy += y; px.push(i);
+      if (x && on[i - 1] && !seen[i - 1]) { seen[i - 1] = 1; stack[top++] = i - 1; }
+      if (x < w - 1 && on[i + 1] && !seen[i + 1]) { seen[i + 1] = 1; stack[top++] = i + 1; }
+      if (y && on[i - w] && !seen[i - w]) { seen[i - w] = 1; stack[top++] = i - w; }
+      if (y < h - 1 && on[i + w] && !seen[i + w]) { seen[i + w] = 1; stack[top++] = i + w; }
+    }
+    if (n >= 0.12 * u * u) parts.push({ n, x: sx / n, y: sy / n, px });
+  }
+  if (!parts.length) return null;
+  const c0 = w / 2, val = (p) => Math.min(p.n / (u * u), 12) * Math.exp(-((Math.hypot(p.x - c0, p.y - c0) / (0.24 * w)) ** 2));
+  parts.sort((a, b) => val(b) - val(a));
+  const body = [parts[0]];
+  for (const p of parts.slice(1)) if (Math.hypot(p.x - parts[0].x, p.y - parts[0].y) < join * Math.sqrt(parts[0].n) + 0.8 * u && p.n < 4 * parts[0].n) body.push(p);
+  let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+  for (const p of body) for (const i of p.px) { const x = i % w, y = (i - x) / w; n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; }
+  if (n < minMm2 * u * u) return null;
+  const cx = sx / n, cy = sy / n, a = sxx / n - cx * cx, b = syy / n - cy * cy, c = sxy / n - cx * cy, t = Math.sqrt((a - b) ** 2 / 4 + c * c);
+  return { x: (cx + 0.5) * k, y: (cy + 0.5) * k, sizeMm: 4 * Math.sqrt((a + b) / 2 + t) / u, areaMm2: n / (u * u) };
 }

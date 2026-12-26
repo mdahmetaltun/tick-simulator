@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Mission, pulsesFor } from '../static/drone/mission.js';
+
+// Kameranın yerine geçen sahte algı: ayak izindeki canlıları bildirir.
+function rig({ creatures, radar = () => null, ...opt }) {
+  const log = [], area = { x0: 0, x1: 3, z0: 0, z1: 1.8 };
+  const read = (c) => (c ? { found: true, p: c.p, x: c.x, y: 0, z: c.z, sizeMm: 5, dark: c.dead ? 40 : 100 } : { found: false, p: 0 });
+  const at = (t) => creatures.find((c) => Math.hypot(c.x - t.x, c.z - t.z) < 0.01);
+  const m = new Mission({
+    area, obstacles: [], pad: { x: -1, y: 1.85, z: -1 }, thresholds: { t_high: 0.977, t_low: 0.05 },
+    sense: {
+      scan: async (l) => ({ targets: creatures.filter((c) => Math.abs(c.x - l.x) < 0.155 && Math.abs(c.z - l.z) < 0.275).map((c) => ({ x: c.x, y: 0, z: c.z, sizeMm: 5 })) }),
+      looks: async (l, ts) => ts.map((t) => read(at(t))), inspect: async (l, t) => read(at(t)), radar,
+    },
+    act: { ground: () => 0, emit: (type, d) => log.push({ type, ...d, t: m?.t }), pulse: (l, aim) => { log.push({ type: 'pulse', speed: m.body.speed, h: l.y, lock: m.lock }); const c = at(aim); if (c && ++c.hits >= 5) c.dead = true; } },
+    ...opt,
+  });
+  return { m, log };
+}
+const tick = (x, z, p = 0.99) => ({ x, z, p, hits: 0 });
+async function run(m, until, max = 60000, each = () => {}) {
+  for (let i = 0; i < max && !until(); i++) { if (!m.update(1 / 30)) await new Promise((r) => setImmediate(r)); else if (i % 4 === 0) await null; each(); }
+}
+
+test('görev: tarar, keneyi vurur, başka canlıya ateş etmez, platforma döner', async () => {
+  const c = [tick(1.2, 0.5), tick(2.4, 1.4), { ...tick(0.7, 1.1, 0.02) }];
+  const { m, log } = rig({ creatures: c }); m.start();
+  await run(m, () => m.state === 'done');
+  assert.equal(m.state, 'done'); assert.equal(m.stats.kills, 2); assert.equal(c[2].hits, 0);
+  assert.ok(m.coverage.ratio > 0.93, `kapsama ${m.coverage.ratio}`);
+  for (const p of log.filter((e) => e.type === 'pulse')) { assert.ok(p.speed <= 0.05); assert.ok(Math.abs(p.h - 0.30) < 0.03); }
+  assert.ok(Math.abs(m.body.pos.y - 1.85) < 1e-6);
+});
+
+test('eşiğin altında kalan şüpheliye ateş edilmez', async () => {
+  const c = [tick(1.2, 0.5, 0.9)], { m, log } = rig({ creatures: c }); m.start();
+  await run(m, () => m.state === 'done');
+  assert.equal(log.filter((e) => e.type === 'pulse').length, 0); assert.ok(m.stats.unsure >= 1);
+});
+
+test('insan yaklaşınca atış hemen kesilir, 60 sn kilitli kalır, sonra görev sürer', async () => {
+  const c = [tick(1.2, 0.5)]; let near = false, cut = null;
+  const { m, log } = rig({ creatures: c, radar: () => (near ? 2 : null) }); m.start();
+  await run(m, () => m.stats.shots === 2); assert.equal(m.state, 'fire');
+  near = true; cut = m.t; await run(m, () => m.t > cut + 5); near = false; const left = m.t;
+  const shots = m.stats.shots; assert.equal(shots, 2);
+  await run(m, () => m.stats.shots > shots);
+  assert.ok(m.t - left >= 60, `kilit ${m.t - left}`); assert.equal(log.filter((e) => e.type === 'pulse' && e.lock > 0).length, 0);
+  await run(m, () => m.state === 'done'); assert.equal(m.stats.kills, 1);
+});
+
+test('elle onayda onaysız atış olmaz', async () => {
+  const { m } = rig({ creatures: [tick(1.2, 0.5)], manual: true }); m.start();
+  await run(m, () => m.state === 'confirm'); const t = m.t; await run(m, () => m.t > t + 10);
+  assert.equal(m.stats.shots, 0); m.approve(true); await run(m, () => m.state === 'done'); assert.equal(m.stats.kills, 1);
+});
+
+test('pil azalınca döner, şarj olur, kalan alanı tamamlar', async () => {
+  const { m } = rig({ creatures: [], cfg: { flightTime: 24 } }); m.start();
+  await run(m, () => m.state === 'done'); assert.ok(m.stats.charges >= 1); assert.ok(m.coverage.ratio > 0.93);
+});
+
+test('algı yanıt vermezse benzetim saati bekler', async () => {
+  const { m } = rig({ creatures: [] }); m.sense.scan = () => new Promise(() => {}); m.start();
+  await run(m, () => m.state === 'scan'); let held = false;
+  for (let i = 0; i < 200; i++) if (!m.update(1 / 30)) held = true;
+  assert.ok(held); const t = m.t; m.update(1 / 30); assert.equal(m.t, t);
+});
+
+test('darbe sayısı sabit cihazın kuralıyla aynı', () => { assert.equal(pulsesFor(3.5), 4); assert.equal(pulsesFor(1), 1); assert.equal(pulsesFor(20), 26); });

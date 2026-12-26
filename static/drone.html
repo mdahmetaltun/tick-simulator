@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeneLazer Drone · Bahçede kene avı simülasyonu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/drone/drone.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="1.8">
+            <circle cx="5.5" cy="5.5" r="3.4" stroke="#19E3C8" /><circle cx="18.5" cy="5.5" r="3.4" stroke="#19E3C8" />
+            <circle cx="5.5" cy="18.5" r="3.4" stroke="#19E3C8" /><circle cx="18.5" cy="18.5" r="3.4" stroke="#19E3C8" />
+            <path d="M8 8l8 8M16 8l-8 8" stroke="#8F84FF" /><circle cx="12" cy="12" r="2.2" fill="#FF4F6D" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">KeneLazer Drone <span class="model-badge"><span class="pulse-dot"></span><span id="modelBadge">Model yükleniyor…</span></span></h1>
+        </div>
+      </div>
+      <nav class="cam-switcher" id="cams" aria-label="Kamera">
+        <button class="cam-btn active" data-cam="auto" aria-pressed="true">Otomatik</button>
+        <button class="cam-btn" data-cam="follow" aria-pressed="false">Takip</button>
+        <button class="cam-btn" data-cam="eye" aria-pressed="false">Drone gözü</button>
+        <button class="cam-btn" data-cam="macro" aria-pressed="false">Yakın çekim</button>
+        <button class="cam-btn" data-cam="free" aria-pressed="false">Serbest</button>
+      </nav>
+      <div class="top-actions">
+        <button class="btn btn-teal" id="btnStart" disabled>Kalkış</button>
+        <button class="btn" id="btnPause" disabled>Duraklat</button>
+        <a class="btn" href="/">Sabit cihaz</a>
+      </div>
+    </header>
+
+    <main class="drone-main">
+      <section class="stage" id="stage" aria-label="Bahçe görünümü">
+        <canvas id="view"></canvas>
+        <div class="loading" id="loading" role="status"><strong>Bahçe hazırlanıyor</strong><span id="loadingTxt">Çim, ışık ve 3B keneler yükleniyor</span></div>
+        <div class="hud-state" aria-live="polite"><span class="dot" id="stateDot"></span><strong id="stateTxt">Platformda</strong><span id="stateSub"></span></div>
+        <div class="hud-tele"><span>Yükseklik <b id="tAlt">0,00 m</b></span><span>Hız <b id="tSpd">0,0 m/s</b></span><span>Pil <b id="tBat">%100</b></span><span>Süre <b id="tTime">0:00</b></span></div>
+        <div class="confirm" id="confirm" hidden>
+          <span id="confirmTxt"></span>
+          <button class="btn btn-danger" id="btnYes">Ateş et</button><button class="btn" id="btnNo">Geç</button>
+        </div>
+      </section>
+
+      <aside class="side">
+        <section class="card">
+          <h2>Tarama kamerası <small id="scanInfo">50 cm</small></h2>
+          <canvas id="scanView" width="640" height="360"></canvas>
+        </section>
+        <section class="card pair">
+          <div><h2>Yakın kamera</h2><canvas id="lookView" width="224" height="224"></canvas></div>
+          <div>
+            <h2>Yapay zekâ</h2>
+            <div class="bars" id="bars"></div>
+            <p class="verdict" id="verdict">Henüz bakılan canlı yok</p>
+          </div>
+        </section>
+        <section class="card">
+          <h2>Bahçe haritası <small id="covTxt">%0 tarandı</small></h2>
+          <canvas id="map" width="640" height="430"></canvas>
+          <div class="legend"><span class="k kill">vurulan kene</span><span class="k sus">şüpheli</span><span class="k seen">taranan alan</span></div>
+        </section>
+        <section class="card">
+          <h2>Sonuç</h2>
+          <dl class="stats" id="stats"></dl>
+        </section>
+        <section class="card">
+          <h2>Kayıt</h2>
+          <ol class="log" id="log"></ol>
+        </section>
+      </aside>
+
+      <section class="controls" aria-label="Ayarlar">
+        <fieldset class="seg" id="mode"><legend>Mod</legend>
+          <label><input type="radio" name="mode" value="show" checked /><span>Sunum</span></label>
+          <label><input type="radio" name="mode" value="test" /><span>Test (1:1)</span></label>
+        </fieldset>
+        <fieldset class="seg" id="mission"><legend>Görev</legend>
+          <label><input type="radio" name="area" value="short" checked /><span>Kısa</span></label>
+          <label><input type="radio" name="area" value="full" /><span>Tüm bahçe</span></label>
+        </fieldset>
+        <label class="field">Kene boyu <output id="scaleOut">3×</output><input type="range" id="scale" min="1" max="6" step="0.5" value="3" /></label>
+        <label class="field">Kene sayısı <output id="countOut">14</output><input type="range" id="count" min="0" max="60" step="1" value="14" /></label>
+        <label class="field sel">Işık<select id="light"><option value="day">Gündüz</option><option value="cloudy">Bulutlu</option><option value="dusk">Alacakaranlık</option></select></label>
+        <label class="field sel">Hız<select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+        <label class="check"><input type="checkbox" id="manual" />Her atışı ben onaylayayım</label>
+        <label class="check"><input type="checkbox" id="marks" checked />İşaretleri göster</label>
+        <div class="acts"><button class="btn btn-amber" data-visit="person">İnsan yaklaşsın</button><button class="btn btn-amber" data-visit="cat">Kedi geçsin</button><button class="btn" id="btnNew">Yeni bahçe</button></div>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="/static/drone/main.js"></script>
+</body>
+</html>

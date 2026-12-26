@@ -11,7 +11,7 @@ const ARM = 0.165, DUCT = 0.112;
 
 export function createDrone() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const shell = new THREE.MeshPhysicalMaterial({ color: 0xe9edf2, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2 });
+  const shell = new THREE.MeshPhysicalMaterial({ color: 0xc9ced6, roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.2 });
   const carbon = new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.42, metalness: 0.35 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.5, metalness: 0.3 });
   const steel = new THREE.MeshStandardMaterial({ color: 0xb8c0ca, roughness: 0.3, metalness: 0.8 });
