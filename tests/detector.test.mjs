@@ -7,7 +7,7 @@ function frame(shade, blade) {
   const W = 200, a = new Uint8ClampedArray(W * W * 4);
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
     let c = [90, 120, 50];
-    if (((x - 100) / 22) ** 2 + ((y - 100) / 30) ** 2 < 1) c = [110 * shade, 60 * shade, 45 * shade];
+    if (((x - 100) / 18) ** 2 + ((y - 100) / 25) ** 2 < 1) c = [110 * shade, 60 * shade, 45 * shade];
     if (blade && Math.abs(y - 100 - (x - 100) * 0.3) < 7) c = [150, 200, 90];
     a.set([...c, 255], (y * W + x) * 4);
   }
