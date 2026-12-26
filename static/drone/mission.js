@@ -20,7 +20,7 @@ export const CFG = {
   halfAlong: 0.155, halfAcross: 0.275,
   suspectP: 0.30,               // hızlı bakışta inceleme başlatan olasılık
   maxScanLag: 0.45,             // tarama sonucu bu kadar gecikirse benzetim saati bekler (s)
-  looksPerFrame: 6, inspectTries: 7, minTries: 4,
+  looksPerFrame: 6, inspectTries: 10, minTries: 4,
   pulseGap: 0.10, pulseJ: 0.10, maxSalvos: 3,
   safeRadius: 4.0, lockTime: 60, safeAlt: 2.6,
   flightTime: 18 * 60, reserve: 0.18, chargeTime: 25,
@@ -156,7 +156,7 @@ export class Mission {
     // Hedef noktayı aşmadan, düz çizgide sabit irtifayla
     const last = this.index === this.path.length - 1, look = 0.25, k = Math.min(1, look / Math.max(1e-6, flat));
     const q = { x: p.x + (next.x - p.x) * k, z: p.z + (next.z - p.z) * k };
-    this.body.moveTo({ x: q.x, y: this.scanY(p.x, p.z), z: q.z }, this.cfg.scanSpeed, dt, last && flat < look);
+    this.body.moveTo({ x: q.x, y: this.scanY(p.x, p.z), z: q.z }, this.busy && this.lastFrame && Math.hypot(p.x - this.lastFrame.x, p.z - this.lastFrame.z) > 0.24 ? 0 : this.cfg.scanSpeed, dt, last && flat < look);   // sonuç gecikirse kareler arasında boşluk bırakmaz
     if (flat < 0.05) this.index++;
     const f = this.lastFrame, turned = Math.abs(Math.atan2(Math.sin(this.yaw - this.body.yaw), Math.cos(this.yaw - this.body.yaw)));
     if (!this.busy && (!f || Math.hypot(p.x - f.x, p.z - f.z) >= this.cfg.frameStep || turned > 0.4 && this.t - f.t > 0.4)) this.capture();
@@ -209,7 +209,7 @@ export class Mission {
     // Yaprak altındakini görebilmek için her denemede birkaç santim yana kayar
     const k = t.streak ? t.offset ?? 0 : t.tries, a = k * 2.4; t.offset = k;
     // Sapa tırmanmış kene tam tepeden incecik görünür: ona baştan eğik bakılır
-    const perched = t.y - this.act.ground(t.x, t.z) > 0.03, r = perched || k > 3 ? 0.17 : k ? 0.045 : 0;
+    const perched = t.y - this.act.ground(t.x, t.z) > 0.03, r = perched ? 0.17 : [0, 0.045, 0.045, 0.09, 0.13, 0.17][Math.min(k, 5)];
     const gap = this.over(dt, Math.cos(a) * r, Math.sin(a) * r);
     this.settle = gap < 0.015 && this.body.speed < 0.04 ? (this.settle || 0) + dt : 0;
     if (this.busy || this.settle < 0.18) return;
@@ -241,31 +241,42 @@ export class Mission {
   beginFire() {
     const t = this.target;
     if (this.lock > 0) return;
-    t.pulses = Math.ceil(pulsesFor(t.sizeMm) * (t.salvos ? 0.6 : 1)); t.fired = 0; t.salvos++; t.dark0 ??= t.dark; t.nextPulse = 0.25;
+    t.pulses = Math.ceil(pulsesFor(t.sizeMm) * (t.salvos ? 0.6 : 1)); t.fired = 0; t.salvos++; t.dark0 ??= t.dark; t.nextPulse = 0.2; t.fixT = undefined; t.seenT = 0;
     this.act.emit('fire', { pulses: t.pulses, sizeMm: t.sizeMm, p: t.best }); this.set('fire');
   }
 
+  /**
+   * Her darbe taze bir kareye bakılarak atılır: yürüyen kenenin hızı ardışık
+   * karelerden kestirilir ve ışın görüntü gecikmesi kadar öne tutulur.
+   */
   fire(dt) {
-    const t = this.target; this.over(dt); this.track(0.2);
-    if (this.stateT < t.nextPulse || this.body.speed > 0.05) return;     // yalnız asılı dururken
-    t.nextPulse = this.stateT + this.cfg.pulseGap;
-    this.act.pulse(this.body.lens, { x: t.x, y: t.y, z: t.z }, this.cfg.pulseJ);
-    this.stats.shots++; this.stats.joule += this.cfg.pulseJ;
-    if (++t.fired >= t.pulses) { t.check = null; this.settle = 0; this.set('verify'); }
+    const t = this.target; this.over(dt);
+    if (this.stateT - (t.seenT ?? 0) > 1.5) { t.check = null; this.set('verify'); return; }      // hedef gözden kayboldu
+    if (this.busy || this.stateT < t.nextPulse || this.body.speed > 0.05) return;                 // yalnız asılı dururken
+    const shotT = this.t;
+    this.ask(this.sense.inspect(this.body.lens, t, true), 0.04, (r) => {
+      if (this.state !== 'fire' || this.target !== t || this.lock > 0 || !r.found) return;
+      const step = this.t - shotT + dt, gap = shotT - (t.fixT ?? -9), v = gap < 0.4 ? { x: (r.x - t.x) / gap, z: (r.z - t.z) / gap } : { x: 0, z: 0 };
+      if (Math.hypot(v.x, v.z) > 0.03 * this.scale) v.x = v.z = 0;                               // kene bu kadar hızlı olamaz: ölçüm sıçradı
+      Object.assign(t, { x: r.x, y: r.y, z: r.z, fixT: shotT, seenT: this.stateT, nextPulse: this.stateT + this.cfg.pulseGap - dt });
+      if (gap > 0.4) { t.nextPulse = this.stateT; return; }                                       // ilk kare yalnız hız ölçer
+      this.act.pulse(this.body.lens, { x: r.x + v.x * step, y: r.y, z: r.z + v.z * step }, this.cfg.pulseJ);
+      this.stats.shots++; this.stats.joule += this.cfg.pulseJ;
+      if (++t.fired >= t.pulses) { t.check = null; t.lost = 0; this.set('verify'); }
+    });
   }
 
-  /** Atıştan sonra iki kare: leke yerinden oynamadıysa ve karardıysa etkisiz. */
+  /** Atıştan sonra iki kare: leke yerinden oynamadıysa ve karardıysa etkisiz. Görünmeyen kene vuruldu sayılmaz. */
   verify(dt) {
     const t = this.target; this.over(dt);
     if (this.busy || this.stateT < 0.6 || (t.check && this.t - t.check.t < 1.1)) return;
     this.ask(this.sense.inspect(this.body.lens, t, true), 0.12, (r) => {
       if (this.state !== 'verify') return;
-      const now = { ...r, t: this.t };
-      if (!t.check) { t.check = now; return; }
-      const moved = r.found && t.check.found ? Math.hypot(r.x - t.check.x, r.z - t.check.z) * 1000 / this.scale : 0;
-      const dead = moved < 0.6 && (!r.found || r.dark < t.dark0 * 0.80);
-      if (dead) { this.kills.push({ x: t.x, z: t.z, t: this.t, sizeMm: t.sizeMm, p: t.best }); this.stats.kills++; this.act.emit('kill', { x: t.x, y: t.y, z: t.z, sizeMm: t.sizeMm, p: t.best }); this.finish('vuruldu'); return; }
-      if (r.found) { t.x = r.x; t.y = r.y; t.z = r.z; }
+      if (!r.found) { t.check = null; t.lost = (t.lost || 0) + 1; if (t.lost > 6) { this.stats.unsure++; this.finish('doğrulanamadı'); } return; }
+      if (!t.check) { t.check = { ...r, t: this.t }; return; }
+      const moved = Math.hypot(r.x - t.check.x, r.z - t.check.z) * 1000 / this.scale;
+      t.x = r.x; t.y = r.y; t.z = r.z;
+      if (moved < 0.6 && r.dark < t.dark0 * 0.80) { this.kills.push({ x: t.x, z: t.z, t: this.t, sizeMm: t.sizeMm, p: t.best }); this.stats.kills++; this.act.emit('kill', { x: t.x, y: t.y, z: t.z, sizeMm: t.sizeMm, p: t.best }); this.finish('vuruldu'); return; }
       if (t.salvos < this.cfg.maxSalvos) this.beginFire(); else { this.stats.unsure++; this.finish('doğrulanamadı'); }
     });
   }

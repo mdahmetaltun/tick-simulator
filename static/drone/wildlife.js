@@ -134,6 +134,13 @@ export class Wildlife {
     }
   }
 
+  /** Ölçüm için: noktaya en yakın canlı (drone kullanmaz). */
+  nearest(p, limit) {
+    const c = new THREE.Vector3(); let best = null, bd = limit;
+    for (const e of this.list) { this.center(e, c); const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < bd) { bd = d; best = e; } }
+    return best;
+  }
+
   /** Işının (origin → aim) gövdesine değdiği en yakın canlı; { e, dist, range }. */
   hitTest(origin, aim, slack = 0) {
     const dir = aim.clone().sub(origin).normalize(), c = new THREE.Vector3();

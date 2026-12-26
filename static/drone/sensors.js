@@ -134,9 +134,10 @@ export class Sensors {
   /** Hedefe kilitli yakın kamera. track: yalnız konum ve koyuluk, yapay zekâ yok. */
   async inspect(lens, t, track = false) {
     const s = await this.close(lens, t, Math.min(32, Math.max(18, t.sizeMm * 4)), !track);
-    const [[pt], probs] = await Promise.all([this.range(s.eye, [s.dir]), track ? null : this.ai([s])]);
+    const flat = () => s.eye.clone().addScaledVector(s.dir, (t.y - s.eye.y) / s.dir.y);
+    const [[pt], probs] = await Promise.all([track ? [flat()] : this.range(s.eye, [s.dir]), track ? null : this.ai([s])]);
     // Ölçüm bir yaprağa denk geldiyse eski yükseklik geçerlidir
-    if (Math.abs(pt.y - t.y) > 0.012 * this.scale && t.tries) { const k = (t.y - s.eye.y) / s.dir.y; pt.copy(s.eye).addScaledVector(s.dir, k); }
+    if (Math.abs(pt.y - t.y) > 0.012 * this.scale && t.tries) pt.copy(flat());
     const out = { found: s.found, p: probs ? probs[0][2] : 0, probs: probs?.[0], x: pt.x, y: pt.y, z: pt.z, sizeMm: s.sizeMm, dark: s.dark };
     this.onLook({ preview: s.previews[s.pick ?? s.previews.length - 1], ...out, track });
     return out;

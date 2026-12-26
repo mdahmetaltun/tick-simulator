@@ -75,3 +75,14 @@ test('yapay zekâ çökerse ateş etmeden platforma döner', async () => {
   await run(m, () => m.state === 'done');
   assert.equal(m.state, 'done'); assert.equal(m.stats.shots, 0); assert.equal(log.filter((e) => e.type === 'error').length, 2);
 });
+
+test('yürüyen keneyi önünden vurur; gözden kaybolanı vuruldu saymaz', async () => {
+  for (const vanish of [false, true]) {
+    const c = tick(1.2, 0.5); let hits = 0, shots = 0;
+    const see = () => (vanish && shots > 3 ? { found: false, p: 0 } : { found: true, p: 0.99, x: c.x, y: 0, z: c.z, sizeMm: 5, dark: 100 });
+    const { m } = rig({ creatures: [c] }); m.sense.looks = async () => [see()]; m.sense.inspect = async () => see();
+    m.act.pulse = (l, a) => { shots++; if (Math.hypot(a.x - c.x, a.z - c.z) < 0.0012) hits++; }; m.start();
+    await run(m, () => m.stats.kills || m.stats.unsure || m.state === 'done', 60000, () => { if (m.state === 'fire') c.x += 0.0085 / 30; });
+    assert.equal(m.stats.kills, 0); assert.ok(hits / shots > 0.9, `isabet ${hits}/${shots}`);
+  }
+});

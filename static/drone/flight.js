@@ -51,13 +51,13 @@ export function routeAround(a, b, obstacles, clearance, bounds = null, depth = 0
 }
 
 /** Bölgeyi z boyunca şeritlere böler; gidiş-geliş (boustrophedon) noktaları verir. */
-export function planLanes(area, spacing, obstacles, clearance) {
+export function planLanes(area, spacing, obstacles, clearance, inset = 0.14) {
   const width = area.z1 - area.z0, n = Math.max(1, Math.ceil(width / spacing - 1e-6));
   const blocked = (p) => obstacles.some((o) => Math.hypot(p.x - o.x, p.z - o.z) < o.r + clearance);
   const path = [];
   for (let i = 0; i < n; i++) {
     const z = area.z0 + (width * (i + 0.5)) / n;
-    let a = { x: area.x0 + spacing / 2, z }, b = { x: area.x1 - spacing / 2, z };
+    let a = { x: area.x0 + inset, z }, b = { x: area.x1 - inset, z };
     if (i % 2) [a, b] = [b, a];
     // Uçları engelin içinde kalan şeritler kısaltılır
     const dir = Math.sign(b.x - a.x);

@@ -68,7 +68,7 @@ function newGarden() {
   for (const p of garden.perches) p.used = false;
   wildlife.scale = scale; wildlife.populate({ ticks, others: Math.round(ticks * 0.6) + 2, seed: Number(params.get('seed')) || seed, area: area() });
   visitors.clear(); fx.clear(); sensors.scale = scale;
-  truth = { ticks, killed: 0, wrong: new Set(), missed: 0 };
+  truth = { ticks, killed: 0, wrong: new Set(), missed: 0, finishes: [] };
   mission = new Mission({
     area: area(), obstacles: OBSTACLES, pad: { x: PAD.x, y: PAD.y + LENS_Y, z: PAD.z }, thresholds, manual: $('manual').checked, scale,
     sense: { scan: (l, y) => sensors.scan(l, y), looks: (l, t) => sensors.looks(l, t), inspect: (l, t, k) => sensors.inspect(l, t, k), radar: () => visitors.nearest(mission.body.pos) },
@@ -92,6 +92,7 @@ function pulse(lens, aim) {
 const WHY = { vuruldu: 'Kene vuruldu, hareketsiz', 'kene değil': 'Yakından bakıldı, kene değil', 'kararsız': 'Emin olunamadı, ateş edilmedi', 'doğrulanamadı': 'Atış yapıldı, etkisi doğrulanamadı', 'operatör reddetti': 'Operatör atışı reddetti' };
 function emit(type, d) {
   if (type === 'state') { fx.target(null); if (d.state === 'confirm') $('confirmTxt').textContent = `Kene olasılığı ${pct(mission.target.best)}. Ateş edilsin mi?`; $('confirm').hidden = d.state !== 'confirm'; }
+  if (type === 'finish') truth.finishes.push({ why: d.why, p: d.p, id: wildlife.nearest(d, 0.012 * scale)?.spec.id ?? null });
   if (type === 'finish') log(WHY[d.why] + (d.p ? ` (${pct(d.p)})` : ''), d.why === 'vuruldu' ? 'hit' : '');
   if (type === 'kill') fx.mark(d, 'kill');
   if (type === 'lock') log(`${num(d.distance, 1)} m yakında canlı var: lazer kapandı`, 'warn');
