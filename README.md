@@ -21,6 +21,7 @@ Sabit cihazın direğindeki platformdan kalkan bir drone, 15 × 10 m'lik ev bah�
 - **Kenelerin yerini bilmez.** 4K tarama karesinden renk ve biçime bakarak aday bulur (`static/drone/detector.js`), dar açılı kamerayla hızlıca bakar, şüpheliyse 30 cm'ye iner. Kararı `models/drone/` içindeki 10 Aralık 2026 modeli verir (`drone_service.py`). Üst üste iki karede ateş eşiğini geçmeyen hiçbir şeye ateş edilmez.
 - **Sunum modu:** kene boyu 1–6 kat büyütülür, ateş eşiği 0,90'dır. **Test modu:** boy ve hız gerçek ölçüde kilitlidir, modelin kendi eşiği (0,977) geçerlidir; yalnız bu modun sonuçları ölçüm sayılır.
 - **Güvenlik:** 4 m içine insan ya da hayvan girince lazer kapanır, drone yükselir ve bölge boşaldıktan sonra 60 sn kilitli kalır. İstenirse her atış elle onaylanır.
+- **Model seçimi:** 10 Aralık 2026 modeli varsayılandır ve değiştirilmez (testler dosyanın özetini denetler). `models/drone/sim_tick_model.pt` varsa simülasyon görüntüleriyle de eğitilmiş ayrı sürüm menüde çıkar; onun simülasyondaki başarısı gerçek arazi başarısı değildir.
 - **Kameralar:** otomatik, takip, drone gözü, yakın çekim, serbest.
 - **Yanlış alarm denetimi:** model, toprak desenine de "kene" diyebiliyor. Mesafe ölçer lekenin çevresinden en az 0,8 mm yükseldiğini görmezse ateş edilmez.
 - **Hız:** 0,25× ve 0,5× ağır çekim, 2× ve 4× hızlı.

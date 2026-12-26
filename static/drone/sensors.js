@@ -20,7 +20,7 @@ const quad = (uniforms, fragmentShader) => { const s = new THREE.Scene(), m = ne
 export class Sensors {
   constructor({ renderer, scene, garden, hidden, resolution = 3840, live = true }) {
     Object.assign(this, { renderer, scene, garden, hidden, live });
-    this.scale = 1; this.onScan = this.onLook = () => {}; this.waiting = [];
+    this.scale = 1; this.model = 'photo'; this.onScan = this.onLook = () => {}; this.waiting = [];
     this.scanCam = new THREE.PerspectiveCamera(SCAN_FOV, 16 / 9, 0.05, 6);
     this.lookCam = new THREE.PerspectiveCamera(5, 1, 0.05, 6);
     this.lookRT = drawTarget(LOOK_PX, LOOK_PX);
@@ -140,7 +140,7 @@ export class Sensors {
   /** Her çekimin iki kadrajını modele sorar. Kadrajlar kenede uzlaşırsa yükseği, uzlaşmazsa düşüğü geçerlidir. */
   async ai(shots) {
     const images = shots.flatMap((s) => s.b64);
-    const r = await fetch('/api/drone/classify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images }) });
+    const r = await fetch('/api/drone/classify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images, model: this.model }) });
     if (!r.ok) throw new Error(`Yapay zekâ yanıt vermedi (${r.status})`);
     const { probs } = await r.json(); let k = 0;
     return shots.map((s) => { const own = probs.slice(k, k += s.b64.length); const by = own.map((q, i) => i).sort((a, b) => own[a][2] - own[b][2]); s.pick = own[by[0]][2] >= 0.35 ? by.at(-1) : by[0]; s.best = by.at(-1); s.own = own; return own[s.pick]; });

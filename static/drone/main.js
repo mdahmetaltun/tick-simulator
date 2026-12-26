@@ -24,18 +24,15 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 const scene = new THREE.Scene();
 
 let garden, drone, wildlife, sensors, visitors, fx, cams, composer, renderPass, mission, thresholds, seed = 1, speed = 1, paused = false, scale = 3;
-let truth;
+let truth, models;
 // Canlı ekranda saat algıyı beklemez: drone gerçekteki gibi yavaşlar ya da asılı kalır
-// Sunumda büyütülen keneyi yapraklar daha çok böler: eşik 0,90. Ölçüm yapılan Test modunda modelin kendi eşiği geçerlidir
-const SHOW = { t_high: 0.90, t_low: 0.05 };
 const LIVE = { maxScanLag: 4, lookLag: 2, aimLag: 0.3 };
 
 function fail(text) { $('loading').classList.remove('off'); $('loading').innerHTML = ''; const b = document.createElement('strong'); b.textContent = 'Drone simülasyonu açılamadı'; const s = document.createElement('span'); s.textContent = text; $('loading').append(b, s); }
 
 async function boot() {
   const [model, cat] = await Promise.all(['/api/drone/model', '/api/specimens'].map(async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u} yanıt vermedi (${r.status})`); return r.json(); }));
-  thresholds = { t_high: model.t_high, t_low: model.t_low };
-  $('modelBadge').textContent = '10 Aralık 2026 modeli'; $('modelBadge').title = `ResNet18 · ${model.device} · ateş eşiği ${num(model.t_high * 100, 1)}`;
+  models = model.models; $('model').innerHTML = models.map((m) => `<option value="${m.id}">${m.label}</option>`).join(''); $('model').value = models.some((m) => m.id === params.get('model')) ? params.get('model') : 'photo'; pickModel(model.device);
   garden = await createGarden(scene, renderer, { quality: Number(params.get('quality')) || 1 });
   await garden.setLight('day');
   $('loadingTxt').textContent = '3B keneler ve diğer canlılar yükleniyor';
@@ -73,6 +70,14 @@ async function warmUp() {
   calibrate(); Object.assign(mission.body.pos, p); newGarden(); cams.reset();
 }
 
+/** Etkin model ve ateş eşiği. Sunumda büyütülen keneyi yapraklar daha çok böler: 10 Aralık modelinde eşik 0,90'a iner. */
+function pickModel(device = '') {
+  const m = models.find((q) => q.id === $('model').value); thresholds = { t_high: m.t_high, t_low: m.t_low };
+  if (sensors) sensors.model = m.id;
+  if (!testMode() && m.id === 'photo') thresholds.t_high = 0.90;
+  $('modelBadge').textContent = m.label; if (device) $('modelBadge').title = `ResNet18 · ${device}`;
+}
+
 function resize() {
   const w = Math.max(2, stage.clientWidth), h = Math.max(2, stage.clientHeight);
   // Tuval sabit boydadır, netlik yalnız iç çizimin boyunu değiştirir
@@ -87,13 +92,13 @@ const area = () => (document.querySelector('[name=area]:checked').value === 'sho
 /** Canlıları ve görevi baştan kurar. */
 function newGarden() {
   const ticks = Number($('count').value); scale = testMode() ? 1 : Number($('scale').value);
-  $('scale').disabled = testMode(); $('scaleOut').textContent = `${num(scale, scale % 1 ? 1 : 0)}×`;
+  pickModel(); $('scale').disabled = testMode(); $('scaleOut').textContent = `${num(scale, scale % 1 ? 1 : 0)}×`;
   for (const p of garden.perches) p.used = false;
   wildlife.scale = scale; wildlife.populate({ ticks, others: Math.round(ticks * 0.6) + 2, seed: Number(params.get('seed')) || seed, area: area() });
   visitors.clear(); fx.clear(); sensors.scale = scale;
   truth = { ticks, killed: 0, wrong: new Set(), missed: 0, finishes: [] };
   mission = new Mission({
-    area: area(), obstacles: OBSTACLES, pad: { x: PAD.x, y: PAD.y + LENS_Y, z: PAD.z }, thresholds: testMode() ? thresholds : SHOW, manual: $('manual').checked, scale,
+    area: area(), obstacles: OBSTACLES, pad: { x: PAD.x, y: PAD.y + LENS_Y, z: PAD.z }, thresholds, manual: $('manual').checked, scale,
     sense: { scan: (l, y) => sensors.scan(l, y), looks: (l, t) => sensors.looks(l, t), inspect: (l, t, k) => sensors.inspect(l, t, k), radar: () => visitors.nearest(mission.body.pos) },
     act: { ground: gardenHeight, pulse, emit }, cfg: manualClock ? {} : LIVE,
   });
@@ -262,6 +267,7 @@ function wire() {
   for (const n of document.querySelectorAll('[name=mode],[name=area]')) n.addEventListener('change', newGarden);
   $('count').addEventListener('input', () => { $('countOut').textContent = $('count').value; }); $('count').addEventListener('change', newGarden);
   $('scale').addEventListener('input', () => { scale = Number($('scale').value); $('scaleOut').textContent = `${num(scale, scale % 1 ? 1 : 0)}×`; wildlife.setScale(scale); sensors.scale = mission.scale = scale; });
+  $('model').addEventListener('change', newGarden);
   $('light').addEventListener('change', () => garden.setLight($('light').value)); $('speed').addEventListener('change', () => { speed = Number($('speed').value); });
   $('manual').addEventListener('change', () => { mission.manual = $('manual').checked; });
   for (const b of document.querySelectorAll('[data-visit]')) b.addEventListener('click', () => visitors.spawn(b.dataset.visit));
