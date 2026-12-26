@@ -110,13 +110,13 @@ export class Sensors {
     return { ...res, eye, dir: this.ray(cam, res.x, res.y, LOOK_PX, LOOK_PX) };
   }
 
-  /** Her çekimin kadrajlarını modele sorar; kene olasılığı en yüksek kadrajı döndürür. */
+  /** Her çekimin iki kadrajını modele sorar. Kadrajlar kenede uzlaşırsa yükseği, uzlaşmazsa düşüğü geçerlidir. */
   async ai(shots) {
     const images = shots.flatMap((s) => s.b64);
     const r = await fetch('/api/drone/classify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images }) });
     if (!r.ok) throw new Error(`Yapay zekâ yanıt vermedi (${r.status})`);
     const { probs } = await r.json(); let k = 0;
-    return shots.map((s) => { const own = probs.slice(k, k += s.b64.length); s.pick = own.reduce((b, q, i) => (q[2] > own[b][2] ? i : b), 0); return own[s.pick]; });
+    return shots.map((s) => { const own = probs.slice(k, k += s.b64.length); const by = own.map((q, i) => i).sort((a, b) => own[a][2] - own[b][2]); s.pick = own[by[0]][2] >= 0.35 ? by.at(-1) : by[0]; return own[s.pick]; });
   }
 
   async looks(lens, targets) {
