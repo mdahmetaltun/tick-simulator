@@ -39,7 +39,7 @@ async function boot() {
   await Promise.all([preloadTickModels(cat.specimens.filter((s) => s.category === 'tick' && !s.id.startsWith('custom_')).map((s) => s.id)), preloadInsectModels()]);
   drone = createDrone(); scene.add(drone.root);
   wildlife = new Wildlife(scene, cat.specimens, garden.perches); visitors = new Visitors(scene, gardenHeight); fx = new Effects(scene);
-  sensors = new Sensors({ renderer, scene, garden, hidden: [drone.root, fx.group, fx.marks], resolution: Number(params.get('cam')) || 3840, live: false });
+  sensors = new Sensors({ renderer, scene, garden, hidden: [drone.root, fx.group, fx.marks], laserLight: fx.light, resolution: Number(params.get('cam')) || 3840, live: false });
   sensors.onScan = drawScan; sensors.onLook = drawLook;
   cams = new ViewCameras($('view'), gardenHeight);
   const size = new THREE.Vector2(); renderer.getDrawingBufferSize(size);

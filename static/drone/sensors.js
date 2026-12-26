@@ -18,8 +18,8 @@ const FULL = 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const quad = (uniforms, fragmentShader) => { const s = new THREE.Scene(), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, vertexShader: FULL, fragmentShader, depthTest: false, depthWrite: false })); m.frustumCulled = false; s.add(m); return { scene: s, u: uniforms }; };
 
 export class Sensors {
-  constructor({ renderer, scene, garden, hidden, resolution = 3840, live = true }) {
-    Object.assign(this, { renderer, scene, garden, hidden, live });
+  constructor({ renderer, scene, garden, hidden, laserLight = null, resolution = 3840, live = true }) {
+    Object.assign(this, { renderer, scene, garden, hidden, laserLight, live });
     this.scale = 1; this.model = 'photo'; this.onScan = this.onLook = () => {}; this.waiting = [];
     this.scanCam = new THREE.PerspectiveCamera(SCAN_FOV, 16 / 9, 0.05, 6);
     this.lookCam = new THREE.PerspectiveCamera(5, 1, 0.05, 6);
@@ -73,12 +73,14 @@ export class Sensors {
 
   post(msg, transfer) { const id = ++this.jobId; return new Promise((resolve, reject) => { this.jobs.set(id, { resolve, reject }); this.workers[id % this.workers.length].postMessage({ id, ...msg }, transfer); }); }
 
-  /** Kendi gövdemizi, işaretleri ve ışını gizleyip sahneyi hedefe çizer. */
+  /** Kendi gövdemizi, işaretleri ve ışını gizleyip sahneyi hedefe çizer. Kameranın önündeki süzgeç 445 nm'yi geçirmez: lazer parıltısı ölçümü bozmaz. */
   pass(draw, eye) {
     const r = this.renderer, shown = this.hidden.map((o) => o.visible), rt = r.getRenderTarget(), { autoUpdate, needsUpdate } = r.shadowMap;
+    const glow = this.laserLight?.intensity; if (glow) this.laserLight.intensity = 0;                // görünürlüğü değişmez: ışık sayısı gölgelendiricileri yeniler
     this.hidden.forEach((o) => { o.visible = false; }); r.shadowMap.autoUpdate = r.shadowMap.needsUpdate = false;
     this.garden.setView(eye); this.garden.setFar(false);
     draw(r);
+    if (glow) this.laserLight.intensity = glow;
     r.setRenderTarget(rt); Object.assign(r.shadowMap, { autoUpdate, needsUpdate }); this.garden.setFar(true); this.hidden.forEach((o, i) => { o.visible = shown[i]; });
   }
 
