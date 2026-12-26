@@ -161,3 +161,13 @@ test('yeni atışta tek darbe atılmadan ne atış kesilir ne de kene vuruldu sa
   m.start(); await run(m, () => m.target?.salvos === 2 && m.state === 'verify');
   const i = log.findLastIndex((e) => e.type === 'fire'); assert.ok(log.slice(i).some((e) => e.type === 'pulse'));
 });
+
+test('inceleme sürerken yürüyen kene kaybedilmez', async () => {
+  const c = tick(1.2, 0.5), { m } = rig({ creatures: [c] }); let looks = 0;
+  const see = (p) => ({ found: true, p, x: c.x, y: 0, z: c.z, sizeMm: 5, dark: c.dead ? 40 : 100 });
+  m.sense.looks = async () => [see(0.99)];
+  m.sense.inspect = async (l, t, track) => see(track || ++looks > 4 ? 0.99 : 0.8);      // önce kararsız, sonra emin
+  m.act.pulse = (l, a) => { if (Math.hypot(a.x - c.x, a.z - c.z) < 0.003 && ++c.hits >= 5) c.dead = true; };
+  m.start(); await run(m, () => m.stats.kills || m.stats.unsure || m.stats.rejected || m.state === 'done', 60000, () => { if (m.state === 'inspect') c.x += 0.0085 / 30; });
+  assert.ok(looks > 4); assert.equal(m.stats.kills, 1);
+});

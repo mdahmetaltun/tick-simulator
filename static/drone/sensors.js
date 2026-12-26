@@ -10,6 +10,7 @@ import * as THREE from '../vendor/three.module.min.js';
 /** Ekran tuvali en az bu kadar olmalı: çekimler onun arka yüzünden alınır. */
 export const MIN_CANVAS = { w: 1920, h: 1080 };
 export const SCAN_FOV = 34.4;                     // dikey; 50 cm'de 55 × 31 cm
+const MIN_SCORE = -2;                             // aday sıralama puanı; daha yükseği nimfleri eler, hızlı bakışta yer var
 const LOOK_PX = 1024, RANGE_W = 1024, RANGE_H = 576, SPOT = 4, MAX_RANGE = 12;
 
 /** Görünüm penceresiyle aynı biçimde (doğrusal, kenarı yumuşatılmış) çizim hedefi: aynı gölgelendiriciler kullanılır. */
@@ -123,7 +124,7 @@ export class Sensors {
     cam.position.set(lens.x, lens.y, lens.z); cam.up.set(Math.sin(yaw), 0, Math.cos(yaw)); cam.lookAt(lens.x, lens.y - 1, lens.z); cam.updateMatrixWorld();
     const bmp = await this.shoot(rt, W, H, cam, k);
     const res = await this.post({ type: 'scan', bmp, W, H, pxPerMm, scale }, [bmp]);
-    const found = res.found.filter((c) => c.score > 0).map((c) => ({ ...c, u: c.x / W, v: c.y / H }));
+    const found = res.found.filter((c) => c.score > MIN_SCORE).map((c) => ({ ...c, u: c.x / W, v: c.y / H }));
     const pts = found.length ? await this.range(cam, found) : [];
     const targets = found.map((c, i) => ({ x: pts[i].x, y: pts[i].y, z: pts[i].z, sizeMm: c.sizeMm, score: c.score, u: c.u, v: c.v }));
     this.onScan({ preview: res.preview, targets, pxPerMm });
@@ -169,7 +170,7 @@ export class Sensors {
 
   /** Hedefe kilitli yakın kamera. track: yalnız konum ve koyuluk, yapay zekâ yok. */
   async inspect(lens, t, track = false) {
-    const s = await this.close(lens, t, Math.min(32, Math.max(18, t.sizeMm * 4)), !track);
+    const s = await this.close(lens, t, t.wide ? 40 : Math.min(32, Math.max(18, t.sizeMm * 4)), !track);      // az önce kaybolduysa daha geniş bakar
     const flat = () => s.eye.clone().addScaledVector(s.dir, (t.y - s.eye.y) / s.dir.y);
     const [m, probs] = await Promise.all([track ? { pt: flat(), relief: null } : this.profile(s, t), track ? null : this.ai([s])]), { pt, relief } = m;
     // Ölçüm bir yaprağa denk geldiyse eski yükseklik geçerlidir

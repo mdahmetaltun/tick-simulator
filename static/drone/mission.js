@@ -235,6 +235,8 @@ export class Mission {
       if (r.found && this.isFlat(r)) { r = { ...r, p: 0 }; t.flat = (t.flat || 0) + 1; }
       // Yanındaki başka bir lekeye sıçradıysa bu hedefin karesi değildir
       t.home ??= { x: t.x, z: t.z }; if (r.found && !this.near(r, t.home, 14)) r = { ...r, found: false };
+      if (r.found && r.p >= 0.5) t.home = { x: r.x, z: r.z };                       // kene yürüyor: ölçü noktası onunla birlikte gider
+      t.wide = !r.found;
       // Yaprak yalnız küçültür: boy için en büyük ölçüm geçerlidir, doz ona göre verilir
       if (r.found) { t.sizeMm = t.seen ? Math.max(t.sizeMm, r.sizeMm) : r.sizeMm; t.seen = true; t.x = r.x; t.y = r.y; t.z = r.z; t.dark = r.dark; }
       t.best = Math.max(t.best, r.found ? r.p : 0); t.last = r;
