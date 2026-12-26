@@ -323,7 +323,7 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
   ground.setSurface('grass', 0.8);
   scene.add(ground.mesh);
 
-  const uniforms = { uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.4) }, uSunColor: { value: new THREE.Color() }, uWash: { value: new THREE.Vector4() }, uLodGain: { value: 2.0 } };
+  const uniforms = { uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.4) }, uSunColor: { value: new THREE.Color() }, uWash: { value: new THREE.Vector4() }, uLodGain: { value: 2.0 }, uThick: { value: 1 } };
   const materials = grassMaterials(uniforms), tiles = [], TILE = 1.25;
   const plant = (x, z) => {
     if (onMat(x, z, 0.012) || isPaved(x, z, 0.012)) return 0;
@@ -412,12 +412,15 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
     setTime(t) { uniforms.uTime.value = t; },
     setWash(x, y, z, power) { uniforms.uWash.value.set(x, y, z, power); },
     /** Her çizimden önce: karoların yoğunluğunu bakış noktasına göre ayarlar. */
-    setView(p, focus = null) {
+    setView(p, focus = null, thin = 1) {
+      // Seyreltilen çimde yaprak genişler: örtü aynı kalır, yalnız çizilen yaprak azalır
+      uniforms.uThick.value = thin ** -0.75;
+      for (const f of farParts) f.setCount(thin);
       for (const m of plots) { const s = m.boundingSphere; m.castShadow = Math.hypot(s.center.x - p.x, s.center.z - p.z) < s.radius + 2.0; }     // uzaktaki küçük bitkinin gölgesi seçilmez
       for (const t of tiles) {
         const d = Math.hypot(t.cx - p.x, Math.max(0, p.y - 0.8), t.cz - p.z);
         t.mesh.renderOrder = d * 0.01;                        // yakındaki ot önce: arkasında kalanlar boyanmaz
-        t.setCount(Math.min(1, Math.max(0.16, 1.28 - d / 6.5)), d > 2.6);
+        t.setCount(Math.min(1, Math.max(0.16, 1.28 - d / 6.5)) * thin, d > 2.6);
         t.mesh.castShadow = d < 3.2 || (focus && Math.hypot(t.cx - focus.x, t.cz - focus.z) < 1.6);
       }
     },

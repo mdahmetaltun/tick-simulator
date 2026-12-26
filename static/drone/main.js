@@ -144,14 +144,20 @@ function loop(now) {
   render(real); pace(gap);
 }
 
-/** Netlik açılışta bir kez, ölçülerek seçilir: görev içinde boy değiştirmek takılma yapar. */
-let sharp = 1, shadowEvery = 2;
+/**
+ * Görünümün çim yoğunluğu ve netliği açılışta bir kez, ölçülerek seçilir: görev içinde
+ * boy değiştirmek takılma yapar. Drone'un kendi kamerası her bilgisayarda aynı, tam yoğun çimi görür.
+ */
+let sharp = 1, lawn = Number(params.get('lawn')) || 1, shadowEvery = 2;
 function calibrate() {
   const gl = renderer.getContext(), px = new Uint8Array(4), most = sharp;
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; round < 4; round++) {
     const ms = [];
     for (let i = 0; i < 7; i++) { const t = performance.now(); render(STEP); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ms.push(performance.now() - t); }
-    const mid = ms.slice(1).sort((a, b) => a - b)[3], want = Math.min(most, Math.max(0.8, sharp * Math.sqrt(9 / mid)));
+    const mid = ms.slice(1).sort((a, b) => a - b)[3];
+    if (mid < 10) break;
+    if (lawn > 0.45) { lawn = Math.max(0.45, lawn * Math.min(0.8, 9 / mid)); continue; }
+    const want = Math.min(most, Math.max(0.8, sharp * Math.sqrt(9 / mid)));
     if (Math.abs(want - sharp) < 0.06) break;
     sharp = want; resize();
   }
@@ -186,7 +192,7 @@ function render(real) {
   if (mission.target && !firing && cams.mode !== 'macro') { if (!fx.cursor) fx.target(mission.target); fx.cursor.position.set(mission.target.x, mission.target.y, mission.target.z); } else if (fx.cursor) fx.target(null);
   fx.marks.visible = $('marks').checked && cams.shot !== 'tick';
   const cam = cams.update(real || STEP, mission, scale), own = cams.mode === 'eye' || cams.mode === 'macro';
-  drone.root.visible = !own; wildlife.setView(cam.position); garden.setView(cam.position, mission.airborne ? mission.body.pos : null);
+  drone.root.visible = !own; wildlife.setView(cam.position); garden.setView(cam.position, mission.airborne ? mission.body.pos : null, own || cams.shot === 'tick' ? 1 : lawn);
   renderer.shadowMap.autoUpdate = manualClock; if (frame % shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
   composer.render(real || STEP); drone.root.visible = true;
   if (frame++ % 6 === 0 || manualClock) { hud(); drawMap(); }

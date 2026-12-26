@@ -39,7 +39,7 @@ function bladeGeometry(segs) {
 // iRoot: kök konumu + yön · iShape: boy, en, eğiklik, faz
 const BLADE_VERTEX = /* glsl */ `
   attribute vec4 iRoot; attribute vec4 iShape; attribute vec3 iTint;
-  uniform float uTime, uLodGain;
+  uniform float uTime, uLodGain, uThick;
   uniform vec4 uWash;                      // pervane rüzgârı: konum (xyz) + güç
   float gWide = 1.0;                       // uzaktaki seyrek yaprakları genişletir
   varying vec3 vTint; varying float vT; varying float vS; varying vec3 vWP;
@@ -53,7 +53,7 @@ const BLADE_VERTEX = /* glsl */ `
     float s = max(abs(bend * 1.9), 0.001) * sign(bend + 0.0001);
     float y = h * sin(a) / s, f = h * (1.0 - cos(a)) / s;
     float twist = (iShape.w - 0.5) * 1.6 * t;
-    float w = position.x * iShape.y * gWide;
+    float w = position.x * iShape.y * gWide * uThick;
     vec3 p = vec3(w * cos(twist), y, f + w * sin(twist));
     vec3 n = normalize(vec3(position.x * 1.5 - sin(twist) * 0.6, sin(a) + 0.55, -cos(a) * 0.8));
     float c = cos(iRoot.w), d = sin(iRoot.w);
@@ -288,7 +288,7 @@ export function scatter(geometry, material, count, seed, { place, height, scale,
 
 export function createVegetation({ height, matHalf }) {
   const group = new THREE.Group();
-  const uniforms = { uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.4) }, uSunColor: { value: new THREE.Color(1, 1, 1) }, uWash: { value: new THREE.Vector4() }, uLodGain: { value: 0 } };
+  const uniforms = { uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.4) }, uSunColor: { value: new THREE.Color(1, 1, 1) }, uWash: { value: new THREE.Vector4() }, uLodGain: { value: 0 }, uThick: { value: 1 } };
   const offMat = (x, z, pad) => Math.max(Math.abs(x), Math.abs(z)) > matHalf + pad;
   const disc = (rnd, r0, r1, power) => {
     const a = rnd() * Math.PI * 2, r = r0 + Math.pow(rnd(), power) * (r1 - r0);
