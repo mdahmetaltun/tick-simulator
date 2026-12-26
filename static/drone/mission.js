@@ -17,6 +17,7 @@ import { routeAround, planLanes, FlightBody, Coverage, pathLength } from './flig
 export const CFG = {
   scanAlt: 0.50, inspectAlt: 0.30, transitAlt: 2.45, laneGap: 0.45, scanSpeed: 0.5,
   frameStep: 0.12,              // iki tarama karesi arasında alınan yol (m)
+  maxStep: 0.15,                // sonuç gecikse de kareler bundan seyrek olamaz: her yer en az iki karede görünür
   halfAlong: 0.155, halfAcross: 0.275,
   suspectP: 0.05,               // hızlı bakışta inceleme başlatan olasılık (yalnız zeminden yükselen lekede)
   maxScanLag: 0.24, lookLag: 0.12, aimLag: 0.04,   // algı sonucu bu kadar gecikirse benzetim saati bekler (s)
@@ -45,7 +46,7 @@ export class Mission {
     this.index = 0; this.coverage = new Coverage(area);
     this.state = 'docked'; this.t = 0; this.stateT = 0; this.rotor = 0; this.battery = 1;
     this.queue = []; this.visited = []; this.kills = []; this.target = null;
-    this.busy = null; this.lastFrame = null; this.lock = 0; this.yaw = Math.PI / 2;
+    this.busy = null; this.peek = null; this.toLook = []; this.lastFrame = null; this.lock = 0; this.yaw = Math.PI / 2;
     this.stats = { frames: 0, looks: 0, inspected: 0, rejected: 0, unsure: 0, shots: 0, joule: 0, kills: 0, locks: 0, charges: 0, distance: 0 };
   }
 
@@ -65,16 +66,20 @@ export class Mission {
 
   /** Eşzamansız algı isteği. Sonuç gelene kadar maxLag kadar uçulur, sonra saat bekler. */
   ask(promise, maxLag, done) {
-    const job = this.busy = { age: 0, maxLag, ready: null, done };
+    this.busy = this.job(promise, maxLag, done);
+  }
+  job(promise, maxLag, done) {
+    const job = { age: 0, maxLag, ready: null, done };
     promise.then((r) => { job.ready = { r }; }, (error) => { job.ready = { error }; });
+    return job;
   }
 
   /** @returns false: algı sonucu bekleniyor, zaman ilerlemedi. */
   update(dt) {
-    const b = this.busy;
-    if (b) {
+    for (const slot of ['busy', 'peek']) {
+      const b = this[slot]; if (!b) continue;
       if (b.ready) {
-        this.busy = null;
+        this[slot] = null;
         if (b.ready.error) this.fault(b.ready.error); else { this.fails = 0; if (!b.cancelled) b.done(b.ready.r); }
       } else if ((b.age += dt) > b.maxLag) return false;
     }
@@ -108,7 +113,7 @@ export class Mission {
       if (this.lock <= 0) { this.stats.locks++; this.act.emit('lock', { distance: d }); }
       this.lock = this.cfg.lockTime;                       // kilit, bölge boşaldıktan sonra işler
       if (['scan', 'approach', 'inspect', 'confirm', 'fire', 'verify', 'climb', 'transit'].includes(this.state)) {
-        if (this.busy) this.busy.cancelled = true;
+        this.drop();
         if (this.target) { this.queue.unshift(this.target); this.target = null; }
         this.set('hold');
       }
@@ -153,16 +158,19 @@ export class Mission {
 
   scan(dt) {
     if (this.battery < this.cfg.reserve) { this.resumeAt = { x: this.body.pos.x, z: this.body.pos.z }; this.act.emit('low', {}); this.set('return'); return; }
-    if (this.index >= this.path.length) { if (!this.busy) { this.complete = true; this.set('return'); } return; }
+    if (this.index >= this.path.length) { this.glance(); if (!this.busy && !this.peek && !this.toLook.length) { this.complete = true; this.set('return'); } return; }
     const p = this.body.pos, next = this.path[this.index], flat = Math.hypot(next.x - p.x, next.z - p.z);
     if (Math.abs(next.x - p.x) > 0.35) this.yaw = next.x > p.x ? Math.PI / 2 : -Math.PI / 2;
+    // Kare işlenirken yavaşlar, sonuç gecikirse durur: kareler arasında boşluk kalmaz
+    const gone = this.busy && this.lastFrame ? Math.hypot(p.x - this.lastFrame.x, p.z - this.lastFrame.z) : 0, cruise = Math.min(this.cfg.scanSpeed, Math.max(0, this.cfg.maxStep - gone) * 6);
     // Hedef noktayı aşmadan, düz çizgide sabit irtifayla
     const last = this.index === this.path.length - 1, look = 0.25, k = Math.min(1, look / Math.max(1e-6, flat));
     const q = { x: p.x + (next.x - p.x) * k, z: p.z + (next.z - p.z) * k };
-    this.body.moveTo({ x: q.x, y: this.scanY(p.x, p.z), z: q.z }, this.busy && this.lastFrame && Math.hypot(p.x - this.lastFrame.x, p.z - this.lastFrame.z) > 0.24 ? 0 : this.cfg.scanSpeed, dt, last && flat < look);   // sonuç gecikirse kareler arasında boşluk bırakmaz
+    this.body.moveTo({ x: q.x, y: this.scanY(p.x, p.z), z: q.z }, cruise, dt, last && flat < look);
     if (flat < 0.05) this.index++;
     const f = this.lastFrame, turned = Math.abs(Math.atan2(Math.sin(this.yaw - this.body.yaw), Math.cos(this.yaw - this.body.yaw)));
     if (!this.busy && (!f || Math.hypot(p.x - f.x, p.z - f.z) >= this.cfg.frameStep || turned > 0.4 && this.t - f.t > 0.4)) this.capture();
+    this.glance();
   }
 
   capture() {
@@ -170,20 +178,26 @@ export class Mission {
     this.lastFrame = { x: lens.x, z: lens.z, t: this.t }; this.stats.frames++;
     this.coverage.mark(lens.x, lens.z, this.cfg.halfAlong, this.cfg.halfAcross, yaw);
     this.ask(this.sense.scan(lens, yaw), this.cfg.maxScanLag, ({ targets }) => {
-      const fresh = targets.filter((c) => !this.known(c))
-        .sort((a, b) => this.seen(a) - this.seen(b)).slice(0, this.cfg.looksPerFrame);      // önce hiç bakılmamış yerler
-      if (!fresh.length || this.state !== 'scan') return;
-      this.stats.looks += fresh.length;
-      const eye = this.body.lens;
-      this.ask(this.sense.looks(eye, fresh), this.cfg.maxScanLag, (res) => {
+      for (const c of targets) if (!this.known(c) && !this.toLook.some((o) => this.near(o, c, 12)) && !this.peek?.at.some((o) => this.near(o, c, 12))) this.toLook.push(c);
+    });
+  }
+
+  /** Bekleyen adaylara hızlı bakış. Tarama kareleriyle aynı anda yürür: bakış uzun sürse de tarama aksamaz. */
+  glance() {
+    if (this.peek || !this.toLook.length) return;
+    const fresh = this.toLook.sort((a, b) => this.seen(a) - this.seen(b)).splice(0, this.cfg.looksPerFrame), eye = this.body.lens;      // önce hiç bakılmamış yerler
+    this.stats.looks += fresh.length;
+    this.peek = this.job(this.sense.looks(eye, fresh), this.cfg.maxScanLag, (res) => {
         res.forEach((r, i) => {
           const c = r.found ? { ...fresh[i], x: r.x, z: r.z, sizeMm: r.sizeMm } : fresh[i];
           if (r.found && r.p >= (this.isFlat(r) ? this.cfg.flatP : this.cfg.suspectP)) { if (!this.queue.some((o) => this.near(o, c, 6))) this.queue.push({ ...c, p: r.p, ray: fresh[i].ray }); } else this.passed(c, eye);
         });
         if (this.queue.length && this.state === 'scan') { this.resumeAt = { x: this.body.pos.x, z: this.body.pos.z }; this.act.emit('suspect', { n: this.queue.length }); this.nextTarget(); }
-      });
     });
+    this.peek.at = fresh;
   }
+
+  drop() { for (const b of [this.busy, this.peek]) if (b) b.cancelled = true; this.toLook = []; }
 
   seen(c) { return +this.visited.some((v) => this.near(v, c, 12)); }
 
@@ -225,7 +239,8 @@ export class Mission {
     const k = t.streak ? t.offset ?? 0 : t.tries, a = k * 2.4; t.offset = k;
     // Sapa tırmanmış kene tam tepeden incecik görünür: ona baştan eğik bakılır
     const perched = t.y - this.act.ground(t.x, t.z) > 0.03, r = perched ? 0.17 : [0, 0.045, 0.045, 0.09, 0.13, 0.17][Math.min(k, 5)];
-    const gap = this.over(dt, Math.cos(a) * r, Math.sin(a) * r);
+    t.view = [Math.cos(a) * r, Math.sin(a) * r];
+    const gap = this.over(dt, ...t.view);
     this.settle = gap < 0.015 && this.body.speed < 0.04 ? (this.settle || 0) + dt : 0;
     if (this.busy || this.settle < 0.18) return;
     this.settle = 0;
@@ -250,7 +265,7 @@ export class Mission {
   }
 
   /** Operatör beklerken hedefi görüntüden izler. */
-  confirm(dt) { this.over(dt); this.track(0.4); }
+  confirm(dt) { this.over(dt, ...this.target.view); this.track(0.4); }
 
   track(every) {
     const t = this.target;
@@ -272,7 +287,7 @@ export class Mission {
    */
   fire(dt) {
     const t = this.target;
-    if (this.over(dt) > 0.03) { t.seenT = t.nextPulse = this.stateT; if (this.stateT < 6) return; }      // yandan incelediyse önce hedefin tam üstüne gelir
+    if (this.over(dt, ...t.view) > 0.03) { t.seenT = t.nextPulse = this.stateT; if (this.stateT < 6) return; }      // yapay zekânın keneyi tanıdığı açıdan ateş eder
     if (this.stateT - (t.seenT ?? 0) > 1.5) { t.check = null; this.set('verify'); return; }      // hedef gözden kayboldu
     if (this.busy || this.stateT < t.nextPulse || this.body.speed > 0.05) return;                 // yalnız asılı dururken
     const shotT = this.t;
@@ -294,7 +309,7 @@ export class Mission {
 
   /** Atıştan sonra iki kare: leke yerinden oynamadıysa ve karardıysa etkisiz. Görünmeyen kene vuruldu sayılmaz. */
   verify(dt) {
-    const t = this.target; this.over(dt);
+    const t = this.target; this.over(dt, ...t.view);
     if (this.busy || this.stateT < 0.6 || (t.check && this.t - t.check.t < 1.1)) return;
     this.ask(this.sense.inspect(this.body.lens, t, true), this.cfg.lookLag, (r) => {
       if (this.state !== 'verify') return;
@@ -340,5 +355,5 @@ export class Mission {
 
   charge(dt) { this.battery = Math.min(1, this.battery + dt / this.cfg.chargeTime); if (this.battery >= 1 && this.lock <= 0) this.set('takeoff'); }
   done(dt) { this.battery = Math.min(1, this.battery + dt / this.cfg.chargeTime); }
-  abort() { if (!this.airborne || this.state === 'return' || this.state === 'land') return; if (this.busy) this.busy.cancelled = true; this.queue = []; this.target = null; this.complete = true; this.holdAt = null; this.set('return'); }
+  abort() { if (!this.airborne || this.state === 'return' || this.state === 'land') return; this.drop(); this.queue = []; this.target = null; this.complete = true; this.holdAt = null; this.set('return'); }
 }

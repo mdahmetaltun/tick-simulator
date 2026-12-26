@@ -10,7 +10,6 @@ import * as THREE from '../vendor/three.module.min.js';
 /** Ekran tuvali en az bu kadar olmalı: çekimler onun arka yüzünden alınır. */
 export const MIN_CANVAS = { w: 1920, h: 1080 };
 export const SCAN_FOV = 34.4;                     // dikey; 50 cm'de 55 × 31 cm
-const MIN_SCORE = -2;                             // aday sıralama puanı; daha yükseği nimfleri eler, hızlı bakışta yer var
 const LOOK_PX = 1024, RANGE_W = 1024, RANGE_H = 576, SPOT = 4, MAX_RANGE = 12;
 
 /** Görünüm penceresiyle aynı biçimde (doğrusal, kenarı yumuşatılmış) çizim hedefi: aynı gölgelendiriciler kullanılır. */
@@ -124,7 +123,7 @@ export class Sensors {
     cam.position.set(lens.x, lens.y, lens.z); cam.up.set(Math.sin(yaw), 0, Math.cos(yaw)); cam.lookAt(lens.x, lens.y - 1, lens.z); cam.updateMatrixWorld();
     const bmp = await this.shoot(rt, W, H, cam, k);
     const res = await this.post({ type: 'scan', bmp, W, H, pxPerMm, scale }, [bmp]);
-    const found = res.found.filter((c) => c.score > MIN_SCORE).map((c) => ({ ...c, u: c.x / W, v: c.y / H }));
+    const found = res.found.filter((c) => c.score > 0).map((c) => ({ ...c, u: c.x / W, v: c.y / H }));
     const pts = found.length ? await this.range(cam, found) : [];
     const targets = found.map((c, i) => ({ x: pts[i].x, y: pts[i].y, z: pts[i].z, sizeMm: c.sizeMm, score: c.score, u: c.u, v: c.v }));
     this.onScan({ preview: res.preview, targets, pxPerMm });

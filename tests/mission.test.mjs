@@ -125,9 +125,9 @@ test('bakış açısı değişince koyulaşan canlı kene ateş edilmeden vuruld
   assert.equal(m.stats.kills, 1); assert.ok(c[0].dead);
 });
 
-test('hiç darbe atılmadıysa karanlık görünen kene vuruldu sayılmaz; ateş yalnız hedefin tam üstünden açılır', async () => {
-  const c = [tick(1.2, 0.5)], { m, log } = rig({ creatures: c }), inspect = m.sense.inspect; let gap = 0;
-  m.sense.inspect = async (l, t, track) => { const r = await inspect(l, t, track); if (m.state === 'fire' && !m.target.total) gap = Math.max(gap, Math.hypot(l.x - t.x, l.z - t.z)); if (m.state === 'fire') return { found: false, p: 0 }; if (m.state === 'verify') r.dark = 20; return r; };
+test('hiç darbe atılmadıysa karanlık görünen kene vuruldu sayılmaz; ateş, kenenin tanındığı açıdan açılır', async () => {
+  const c = [tick(1.2, 0.5)], { m, log } = rig({ creatures: c }), inspect = m.sense.inspect; let gap = 0, seen = null;
+  m.sense.inspect = async (l, t, track) => { const r = await inspect(l, t, track); if (m.state === 'inspect') seen = l; if (m.state === 'fire' && !m.target.total) gap = Math.max(gap, Math.hypot(l.x - seen.x, l.z - seen.z)); if (m.state === 'fire') return { found: false, p: 0 }; if (m.state === 'verify') r.dark = 20; return r; };
   m.start(); await run(m, () => m.stats.unsure || m.stats.kills || m.state === 'done');
   assert.equal(m.stats.shots, 0); assert.equal(m.stats.kills, 0); assert.ok(gap <= 0.03, `sapma ${gap}`);
 });
@@ -170,4 +170,13 @@ test('inceleme sürerken yürüyen kene kaybedilmez', async () => {
   m.act.pulse = (l, a) => { if (Math.hypot(a.x - c.x, a.z - c.z) < 0.003 && ++c.hits >= 5) c.dead = true; };
   m.start(); await run(m, () => m.stats.kills || m.stats.unsure || m.stats.rejected || m.state === 'done', 60000, () => { if (m.state === 'inspect') c.x += 0.0085 / 30; });
   assert.ok(looks > 4); assert.equal(m.stats.kills, 1);
+});
+
+test('hızlı bakış uzun sürse de tarama kareleri seyrekleşmez: her yer en az iki karede görünür', async () => {
+  const { m } = rig({ creatures: [tick(1.2, 0.5, 0.01), tick(1.6, 0.6, 0.01), tick(2.1, 0.4, 0.01)], cfg: { maxScanLag: 4 } }), at = [], { scan, looks } = m.sense;
+  const later = (s, f) => { const t0 = m.t; return new Promise((ok) => { const go = () => (m.t - t0 >= s ? ok(f()) : setImmediate(go)); go(); }); };
+  m.sense.scan = (l) => { at.push({ x: l.x, z: l.z }); return later(0.12, () => scan(l)); }; m.sense.looks = (l, ts) => later(0.7, () => looks(l, ts));
+  m.start(); await run(m, () => m.state === 'done');
+  const gaps = at.slice(1).map((p, i) => Math.hypot(p.x - at[i].x, p.z - at[i].z)).filter((d) => d < 0.4);
+  assert.ok(Math.max(...gaps) < 0.2, `en büyük aralık ${Math.max(...gaps)}`); assert.ok(m.stats.looks >= 3);
 });
