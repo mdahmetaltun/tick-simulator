@@ -241,7 +241,7 @@ export class Mission {
       this.act.emit('look', { p: r.found ? r.p : 0, streak: t.streak, tries: t.tries });
       if (t.streak >= 2) { if (this.manual) this.set('confirm'); else this.beginFire(); return; }
       if (t.tries >= this.cfg.inspectTries || (t.tries >= this.cfg.minTries && t.best < 0.5) || (t.flat >= 2 && t.best < 0.10)) {
-        if (t.best >= 0.5) { this.stats.unsure++; this.finish('kararsız'); } else { this.stats.rejected++; this.finish('kene değil'); }
+        if (t.total) { this.stats.unsure++; this.finish('doğrulanamadı'); } else if (t.best >= 0.5) { this.stats.unsure++; this.finish('kararsız'); } else { this.stats.rejected++; this.finish('kene değil'); }
       }
     });
   }
@@ -300,8 +300,14 @@ export class Mission {
       const moved = Math.hypot(r.x - t.check.x, r.z - t.check.z) * 1000 / this.scale;
       t.x = r.x; t.y = r.y; t.z = r.z;
       if (t.total && moved < 0.6 && r.dark < t.dark0 * this.cfg.deadAt) { this.kills.push({ x: t.x, z: t.z, t: this.t, sizeMm: t.sizeMm, p: t.best }); this.stats.kills++; this.act.emit('kill', { x: t.x, y: t.y, z: t.z, sizeMm: t.sizeMm, p: t.best }); this.finish('vuruldu'); return; }
-      if (t.salvos < this.cfg.maxSalvos) this.beginFire(); else { this.stats.unsure++; this.finish('doğrulanamadı'); }
+      if (t.salvos < this.cfg.maxSalvos) this.recheck(); else { this.stats.unsure++; this.finish('doğrulanamadı'); }
     });
+  }
+
+  /** Atış etkisiz kaldıysa hedef baştan tanınır: bu sırada kene yürümüş, yerine başka bir canlı gelmiş olabilir. */
+  recheck() {
+    const t = this.target; Object.assign(t, { tries: 0, streak: 0, best: 0, flat: 0, offset: 0, home: null }); this.settle = 0;
+    this.set('inspect');
   }
 
   finish(why) {

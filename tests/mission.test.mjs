@@ -131,3 +131,17 @@ test('hiç darbe atılmadıysa karanlık görünen kene vuruldu sayılmaz; ateş
   m.start(); await run(m, () => m.stats.unsure || m.stats.kills || m.state === 'done');
   assert.equal(m.stats.shots, 0); assert.equal(m.stats.kills, 0); assert.ok(gap <= 0.03, `sapma ${gap}`);
 });
+
+test('ikinci atıştan önce hedef yapay zekâyla yeniden tanınır: araya giren başka canlıya ateş edilmez', async () => {
+  const c = [tick(1.2, 0.5)], { m, log } = rig({ creatures: c }), inspect = m.sense.inspect;
+  // İlk atıştan sonra izlenen lekenin yerinde artık başka bir canlı var: kararmaz, model onu kene saymaz
+  m.sense.inspect = async (l, t, track) => { const r = await inspect(l, t, track); if (m.target?.salvos && m.state !== 'fire') { r.dark = 100; if (!track) r.p = 0.01; } return r; };
+  c[0].hits = -1e6; m.start(); await run(m, () => m.stats.unsure || m.stats.kills || m.state === 'done');
+  assert.equal(log.filter((e) => e.type === 'fire').length, 1); assert.equal(m.stats.kills, 0); assert.equal(m.stats.unsure, 1);
+});
+
+test('etkisiz kalan atıştan sonra kene yeniden tanınırsa atış yinelenir', async () => {
+  const c = [tick(1.2, 0.5)], { m, log } = rig({ creatures: c }); c[0].hits = -14; m.start();
+  await run(m, () => m.state === 'done');
+  assert.ok(log.filter((e) => e.type === 'fire').length >= 2); assert.equal(m.stats.kills, 1);
+});
