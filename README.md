@@ -22,7 +22,9 @@ Sabit cihazın direğindeki platformdan kalkan bir drone, 15 × 10 m'lik ev bah�
 - **Sunum modu:** kene boyu 1–6 kat büyütülür. **Test modu:** boy ve hız gerçek ölçüde kilitlidir; yalnız bu modun sonuçları ölçüm sayılır.
 - **Güvenlik:** 4 m içine insan ya da hayvan girince lazer kapanır, drone yükselir ve bölge boşaldıktan sonra 60 sn kilitli kalır. İstenirse her atış elle onaylanır.
 - **Kameralar:** otomatik, takip, drone gözü, yakın çekim, serbest.
-- **Adres seçenekleri:** `?quality=0.6` çimi seyreltir, `?cam=2560` tarama kamerasının genişliğini, `?px=1` ekran çözünürlüğünü düşürür. Yavaş bilgisayarda önce bunları dene.
+- **Yanlış alarm denetimi:** model, toprak desenine de "kene" diyebiliyor. Mesafe ölçer lekenin çevresinden en az 0,8 mm yükseldiğini görmezse ateş edilmez.
+- **Hız:** 0,25× ve 0,5× ağır çekim, 2× ve 4× hızlı.
+- **Akıcılık:** görüntü 60 kare/sn'dir. Çim yoğunluğu ve netlik açılışta bilgisayara göre seçilir; drone'un kendi kamerası her bilgisayarda tam yoğun çimi görür. Yine de ağırsa `?px=1` netliği, `?cam=2560` tarama kamerasını, `?quality=0.5` bahçedeki bütün çimi azaltır (son ikisi algıyı da etkiler, ölçümde kullanma).
 - **Testler:** `node --test tests/*.mjs` (uçuş, görev ve güvenlik kuralları), `.venv/bin/python -m pytest tests` (yapay zekâ servisi).
 
 ## Çalıştırma
