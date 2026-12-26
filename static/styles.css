@@ -126,6 +126,7 @@ html, body {
 }
 
 .cam-btn {
+  text-decoration: none;
   appearance: none;
   border: 1px solid transparent;
   background: transparent;

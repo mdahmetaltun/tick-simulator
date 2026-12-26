@@ -1,0 +1,1646 @@
+{
+ "base_sha256": "1b796a266387e1bd81a0450aa6ef24a21924153b031c5f26d9775e0767b6a401",
+ "training": {
+  "count": {
+   "inaturalist_real_world/kene": 14026,
+   "microscope_rig/kene": 11589,
+   "dark_field_species_reference/kene": 13,
+   "sim/kene": 13975,
+   "other_insect/diger_bocek": 14535,
+   "sim/diger_bocek": 9158,
+   "mite/mite": 6267,
+   "sim/mite": 3124,
+   "generic_negative/alakasiz": 2234,
+   "microscope_rig_background/alakasiz": 2974,
+   "sim/alakasiz": 8200
+  },
+  "log": [
+   {
+    "epoch": 1,
+    "loss": 0.5433,
+    "train_acc": 0.8643,
+    "photo_dev_acc": 0.9237,
+    "photo_dev_tick_auc": 0.9947,
+    "sim_val_recall_at_1pct_fp": 0.6667,
+    "seconds": 158
+   },
+   {
+    "epoch": 2,
+    "loss": 0.3027,
+    "train_acc": 0.9208,
+    "photo_dev_acc": 0.9228,
+    "photo_dev_tick_auc": 0.9956,
+    "sim_val_recall_at_1pct_fp": 0.6696,
+    "seconds": 148
+   },
+   {
+    "epoch": 3,
+    "loss": 0.2761,
+    "train_acc": 0.9298,
+    "photo_dev_acc": 0.9223,
+    "photo_dev_tick_auc": 0.9956,
+    "sim_val_recall_at_1pct_fp": 0.6696,
+    "seconds": 147
+   },
+   {
+    "epoch": 4,
+    "loss": 0.266,
+    "train_acc": 0.9354,
+    "photo_dev_acc": 0.9242,
+    "photo_dev_tick_auc": 0.996,
+    "sim_val_recall_at_1pct_fp": 0.6696,
+    "seconds": 147
+   },
+   {
+    "epoch": 5,
+    "loss": 0.2526,
+    "train_acc": 0.9401,
+    "photo_dev_acc": 0.925,
+    "photo_dev_tick_auc": 0.9963,
+    "sim_val_recall_at_1pct_fp": 0.6696,
+    "seconds": 146
+   },
+   {
+    "epoch": 6,
+    "loss": 0.2504,
+    "train_acc": 0.9404,
+    "photo_dev_acc": 0.9262,
+    "photo_dev_tick_auc": 0.9964,
+    "sim_val_recall_at_1pct_fp": 0.6696,
+    "seconds": 146
+   }
+  ],
+  "args": {
+   "epochs": 6,
+   "samples": 40960,
+   "lr": 0.0002,
+   "skip": []
+  }
+ },
+ "thresholds": {
+  "t_high": 0.95,
+  "t_low": 0.08427903056144714,
+  "lowest_with_1pct_false_alarms": 0.785,
+  "chosen_on": "photo dev + sim validation (seeds 5-8): false alarms <= 1% per class and per target kind, then raised up to 0.95 as long as no simulated tick is lost"
+ },
+ "validation": {
+  "sim_ticks": [
+   224,
+   336
+  ],
+  "sim_other": [
+   0,
+   240
+  ],
+  "sim_ground": [
+   0,
+   173
+  ]
+ },
+ "new": {
+  "photos_test": {
+   "n": 11637,
+   "accuracy": 0.9161295866632293,
+   "tick_auc": 0.9948555431555729,
+   "threshold": 0.95,
+   "tick_recall": 0.8324751115688294,
+   "tick_recall_by_source": {
+    "dark_field_species_reference": 0.5,
+    "inaturalist_real_world": 0.6906937394247039,
+    "microscope_rig": 0.978738236319275
+   },
+   "false_tick": {
+    "diger_bocek": [
+     7,
+     3141
+    ],
+    "mite": [
+     4,
+     1390
+    ],
+    "alakasiz": [
+     0,
+     1280
+    ]
+   },
+   "recall_per_class": {
+    "diger_bocek": 0.8643744030563515,
+    "mite": 0.8366906474820144,
+    "kene": 0.9594919327154137,
+    "alakasiz": 0.93203125
+   }
+  },
+  "sim_test": {
+   "note": "hedef başına [ateş, toplam]; tarama + hızlı bakış + inceleme dizisi",
+   "ticks": [
+    229,
+    336
+   ],
+   "ticks_scale3_day": [
+    40,
+    56
+   ],
+   "ticks_seen_25pct": [
+    229,
+    334
+   ],
+   "by_species": {
+    "amblyomma_adult": [
+     15,
+     18
+    ],
+    "dermacentor_adult": [
+     42,
+     54
+    ],
+    "hyalomma_marginatum": [
+     61,
+     78
+    ],
+    "ixodes_nymph": [
+     50,
+     90
+    ],
+    "ixodes_ricinus_female": [
+     17,
+     36
+    ],
+    "rhipicephalus_bursa": [
+     44,
+     60
+    ]
+   },
+   "by_scale": {
+    "1": [
+     37,
+     56
+    ],
+    "2": [
+     43,
+     56
+    ],
+    "3": [
+     103,
+     168
+    ],
+    "5": [
+     46,
+     56
+    ]
+   },
+   "by_light": {
+    "cloudy": [
+     41,
+     56
+    ],
+    "day": [
+     40,
+     56
+    ],
+    "dusk": [
+     22,
+     56
+    ]
+   },
+   "perched": [
+    19,
+    48
+   ],
+   "lost_at": {
+    "scan": 56,
+    "quick_look": 41,
+    "inspect": 10
+   },
+   "false_by_kind": {
+    "field_ant": [
+     1,
+     56
+    ],
+    "garden_spider": [
+     0,
+     77
+    ],
+    "ground": [
+     0,
+     192
+    ],
+    "ladybug_insect": [
+     0,
+     63
+    ],
+    "velvet_mite": [
+     0,
+     84
+    ]
+   },
+   "single_frame_ticks": [
+    1711,
+    2352
+   ],
+   "single_frame_other": [
+    2,
+    1960
+   ],
+   "single_frame_ground": [
+    2,
+    1344
+   ],
+   "jpeg_shift_median_abs": 0.002707868814468384,
+   "jpeg_shift_over_30pct": 0.004804270462633452,
+   "two_different_views_ticks": [
+    1304,
+    2016
+   ],
+   "two_different_views_false": [
+    0,
+    2832
+   ]
+  }
+ },
+ "new_at_lowest_threshold": {
+  "photos_test": {
+   "n": 11637,
+   "accuracy": 0.9161295866632293,
+   "tick_auc": 0.9948555431555729,
+   "threshold": 0.785,
+   "tick_recall": 0.9220734637830416,
+   "tick_recall_by_source": {
+    "dark_field_species_reference": 0.5,
+    "inaturalist_real_world": 0.8490693739424704,
+    "microscope_rig": 0.9975601254792611
+   },
+   "false_tick": {
+    "diger_bocek": [
+     32,
+     3141
+    ],
+    "mite": [
+     11,
+     1390
+    ],
+    "alakasiz": [
+     4,
+     1280
+    ]
+   },
+   "recall_per_class": {
+    "diger_bocek": 0.8643744030563515,
+    "mite": 0.8366906474820144,
+    "kene": 0.9594919327154137,
+    "alakasiz": 0.93203125
+   }
+  },
+  "sim_test": {
+   "note": "hedef başına [ateş, toplam]; tarama + hızlı bakış + inceleme dizisi",
+   "ticks": [
+    230,
+    336
+   ],
+   "ticks_scale3_day": [
+    40,
+    56
+   ],
+   "ticks_seen_25pct": [
+    230,
+    334
+   ],
+   "by_species": {
+    "amblyomma_adult": [
+     15,
+     18
+    ],
+    "dermacentor_adult": [
+     42,
+     54
+    ],
+    "hyalomma_marginatum": [
+     61,
+     78
+    ],
+    "ixodes_nymph": [
+     50,
+     90
+    ],
+    "ixodes_ricinus_female": [
+     17,
+     36
+    ],
+    "rhipicephalus_bursa": [
+     45,
+     60
+    ]
+   },
+   "by_scale": {
+    "1": [
+     37,
+     56
+    ],
+    "2": [
+     43,
+     56
+    ],
+    "3": [
+     104,
+     168
+    ],
+    "5": [
+     46,
+     56
+    ]
+   },
+   "by_light": {
+    "cloudy": [
+     41,
+     56
+    ],
+    "day": [
+     40,
+     56
+    ],
+    "dusk": [
+     23,
+     56
+    ]
+   },
+   "perched": [
+    20,
+    48
+   ],
+   "lost_at": {
+    "scan": 56,
+    "quick_look": 41,
+    "inspect": 9
+   },
+   "false_by_kind": {
+    "field_ant": [
+     1,
+     56
+    ],
+    "garden_spider": [
+     0,
+     77
+    ],
+    "ground": [
+     0,
+     192
+    ],
+    "ladybug_insect": [
+     0,
+     63
+    ],
+    "velvet_mite": [
+     0,
+     84
+    ]
+   },
+   "single_frame_ticks": [
+    1752,
+    2352
+   ],
+   "single_frame_other": [
+    7,
+    1960
+   ],
+   "single_frame_ground": [
+    2,
+    1344
+   ],
+   "jpeg_shift_median_abs": 0.002707868814468384,
+   "jpeg_shift_over_30pct": 0.004804270462633452,
+   "two_different_views_ticks": [
+    1350,
+    2016
+   ],
+   "two_different_views_false": [
+    0,
+    2832
+   ]
+  }
+ },
+ "old_at_own_threshold": {
+  "photos_test": {
+   "n": 11637,
+   "accuracy": 0.9316834235627739,
+   "tick_auc": 0.9953423561963848,
+   "threshold": 0.9766191840171814,
+   "tick_recall": 0.8781325094404394,
+   "tick_recall_by_source": {
+    "dark_field_species_reference": 0.5,
+    "inaturalist_real_world": 0.7712351945854484,
+    "microscope_rig": 0.9884977344022308
+   },
+   "false_tick": {
+    "diger_bocek": [
+     10,
+     3141
+    ],
+    "mite": [
+     6,
+     1390
+    ],
+    "alakasiz": [
+     1,
+     1280
+    ]
+   },
+   "recall_per_class": {
+    "diger_bocek": 0.9162687042343203,
+    "mite": 0.8575539568345324,
+    "kene": 0.9588053553038105,
+    "alakasiz": 0.9265625
+   }
+  },
+  "sim_test": {
+   "note": "hedef başına [ateş, toplam]; tarama + hızlı bakış + inceleme dizisi",
+   "ticks": [
+    162,
+    336
+   ],
+   "ticks_scale3_day": [
+    27,
+    56
+   ],
+   "ticks_seen_25pct": [
+    162,
+    334
+   ],
+   "by_species": {
+    "amblyomma_adult": [
+     10,
+     18
+    ],
+    "dermacentor_adult": [
+     19,
+     54
+    ],
+    "hyalomma_marginatum": [
+     50,
+     78
+    ],
+    "ixodes_nymph": [
+     47,
+     90
+    ],
+    "ixodes_ricinus_female": [
+     10,
+     36
+    ],
+    "rhipicephalus_bursa": [
+     26,
+     60
+    ]
+   },
+   "by_scale": {
+    "1": [
+     32,
+     56
+    ],
+    "2": [
+     36,
+     56
+    ],
+    "3": [
+     65,
+     168
+    ],
+    "5": [
+     29,
+     56
+    ]
+   },
+   "by_light": {
+    "cloudy": [
+     30,
+     56
+    ],
+    "day": [
+     27,
+     56
+    ],
+    "dusk": [
+     8,
+     56
+    ]
+   },
+   "perched": [
+    0,
+    48
+   ],
+   "lost_at": {
+    "scan": 56,
+    "quick_look": 77,
+    "inspect": 41
+   },
+   "false_by_kind": {
+    "field_ant": [
+     1,
+     56
+    ],
+    "garden_spider": [
+     0,
+     77
+    ],
+    "ground": [
+     0,
+     192
+    ],
+    "ladybug_insect": [
+     0,
+     63
+    ],
+    "velvet_mite": [
+     0,
+     84
+    ]
+   },
+   "single_frame_ticks": [
+    842,
+    2352
+   ],
+   "single_frame_other": [
+    1,
+    1960
+   ],
+   "single_frame_ground": [
+    3,
+    1344
+   ],
+   "jpeg_shift_median_abs": 0.10449481010437012,
+   "jpeg_shift_over_30pct": 0.30231316725978646,
+   "two_different_views_ticks": [
+    516,
+    2016
+   ],
+   "two_different_views_false": [
+    0,
+    2832
+   ]
+  }
+ },
+ "old_at_show_threshold": {
+  "photos_test": {
+   "n": 11637,
+   "accuracy": 0.9316834235627739,
+   "tick_auc": 0.9953423561963848,
+   "threshold": 0.9,
+   "tick_recall": 0.9229316855475455,
+   "tick_recall_by_source": {
+    "dark_field_species_reference": 0.5,
+    "inaturalist_real_world": 0.8534686971235195,
+    "microscope_rig": 0.9947716974555594
+   },
+   "false_tick": {
+    "diger_bocek": [
+     23,
+     3141
+    ],
+    "mite": [
+     11,
+     1390
+    ],
+    "alakasiz": [
+     1,
+     1280
+    ]
+   },
+   "recall_per_class": {
+    "diger_bocek": 0.9162687042343203,
+    "mite": 0.8575539568345324,
+    "kene": 0.9588053553038105,
+    "alakasiz": 0.9265625
+   }
+  },
+  "sim_test": {
+   "note": "hedef başına [ateş, toplam]; tarama + hızlı bakış + inceleme dizisi",
+   "ticks": [
+    174,
+    336
+   ],
+   "ticks_scale3_day": [
+    29,
+    56
+   ],
+   "ticks_seen_25pct": [
+    174,
+    334
+   ],
+   "by_species": {
+    "amblyomma_adult": [
+     11,
+     18
+    ],
+    "dermacentor_adult": [
+     24,
+     54
+    ],
+    "hyalomma_marginatum": [
+     53,
+     78
+    ],
+    "ixodes_nymph": [
+     47,
+     90
+    ],
+    "ixodes_ricinus_female": [
+     13,
+     36
+    ],
+    "rhipicephalus_bursa": [
+     26,
+     60
+    ]
+   },
+   "by_scale": {
+    "1": [
+     32,
+     56
+    ],
+    "2": [
+     37,
+     56
+    ],
+    "3": [
+     73,
+     168
+    ],
+    "5": [
+     32,
+     56
+    ]
+   },
+   "by_light": {
+    "cloudy": [
+     32,
+     56
+    ],
+    "day": [
+     29,
+     56
+    ],
+    "dusk": [
+     12,
+     56
+    ]
+   },
+   "perched": [
+    0,
+    48
+   ],
+   "lost_at": {
+    "scan": 56,
+    "quick_look": 77,
+    "inspect": 29
+   },
+   "false_by_kind": {
+    "field_ant": [
+     2,
+     56
+    ],
+    "garden_spider": [
+     0,
+     77
+    ],
+    "ground": [
+     0,
+     192
+    ],
+    "ladybug_insect": [
+     0,
+     63
+    ],
+    "velvet_mite": [
+     0,
+     84
+    ]
+   },
+   "single_frame_ticks": [
+    1067,
+    2352
+   ],
+   "single_frame_other": [
+    8,
+    1960
+   ],
+   "single_frame_ground": [
+    11,
+    1344
+   ],
+   "jpeg_shift_median_abs": 0.10449481010437012,
+   "jpeg_shift_over_30pct": 0.30231316725978646,
+   "two_different_views_ticks": [
+    716,
+    2016
+   ],
+   "two_different_views_false": [
+    1,
+    2832
+   ]
+  }
+ },
+ "model_sha256": "268ba4f2f29c8e7b5ccedda8ea23f9ac72924d7f33478e4e0383af8c83e328b9",
+ "full_missions": {
+  "show/new@0.785/looks1": [
+   {
+    "seed": 1,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 8,
+    "wrong": 0,
+    "unsure": 3,
+    "rejected": 5,
+    "missed_pulses": 34,
+    "mission_s": 182
+   },
+   {
+    "seed": 2,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 2,
+    "missed_pulses": 6,
+    "mission_s": 123
+   },
+   {
+    "seed": 3,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 3,
+    "rejected": 6,
+    "missed_pulses": 29,
+    "mission_s": 180
+   },
+   {
+    "seed": 4,
+    "ticks": 14,
+    "killed": 10,
+    "claimed": 9,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 4,
+    "missed_pulses": 2,
+    "mission_s": 184
+   },
+   {
+    "seed": 5,
+    "ticks": 14,
+    "killed": 9,
+    "claimed": 9,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 2,
+    "missed_pulses": 110,
+    "mission_s": 185
+   },
+   {
+    "seed": 7,
+    "ticks": 14,
+    "killed": 8,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 2,
+    "missed_pulses": 2,
+    "mission_s": 164
+   },
+   {
+    "seed": 8,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 4,
+    "missed_pulses": 1,
+    "mission_s": 158
+   },
+   {
+    "seed": 9,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 7,
+    "missed_pulses": 8,
+    "mission_s": 168
+   },
+   {
+    "seed": 10,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 5,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 3,
+    "missed_pulses": 55,
+    "mission_s": 173
+   },
+   {
+    "seed": 11,
+    "ticks": 14,
+    "killed": 9,
+    "claimed": 8,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 3,
+    "missed_pulses": 28,
+    "mission_s": 186
+   }
+  ],
+  "show/new@0.785/looks2": [
+   {
+    "seed": 5,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 7,
+    "missed_pulses": 5,
+    "mission_s": 167
+   },
+   {
+    "seed": 7,
+    "ticks": 14,
+    "killed": 8,
+    "claimed": 9,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 3,
+    "missed_pulses": 0,
+    "mission_s": 168
+   },
+   {
+    "seed": 8,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 4,
+    "rejected": 7,
+    "missed_pulses": 1,
+    "mission_s": 193
+   },
+   {
+    "seed": 9,
+    "ticks": 14,
+    "killed": 9,
+    "claimed": 9,
+    "wrong": 0,
+    "unsure": 0,
+    "rejected": 2,
+    "missed_pulses": 3,
+    "mission_s": 141
+   },
+   {
+    "seed": 10,
+    "ticks": 14,
+    "killed": 8,
+    "claimed": 8,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 3,
+    "missed_pulses": 6,
+    "mission_s": 178
+   },
+   {
+    "seed": 11,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 0,
+    "rejected": 5,
+    "missed_pulses": 2,
+    "mission_s": 148
+   }
+  ],
+  "show/new@0.95/looks1": [
+   {
+    "seed": 1,
+    "ticks": 14,
+    "killed": 8,
+    "claimed": 8,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 4,
+    "missed_pulses": 56,
+    "mission_s": 182
+   },
+   {
+    "seed": 2,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 4,
+    "missed_pulses": 1,
+    "mission_s": 143
+   },
+   {
+    "seed": 3,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 10,
+    "missed_pulses": 12,
+    "mission_s": 181
+   },
+   {
+    "seed": 4,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 4,
+    "missed_pulses": 0,
+    "mission_s": 153
+   },
+   {
+    "seed": 5,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 3,
+    "missed_pulses": 4,
+    "mission_s": 156
+   },
+   {
+    "seed": 7,
+    "ticks": 14,
+    "killed": 9,
+    "claimed": 8,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 7,
+    "missed_pulses": 0,
+    "mission_s": 180
+   },
+   {
+    "seed": 8,
+    "ticks": 14,
+    "killed": 12,
+    "claimed": 9,
+    "wrong": 0,
+    "unsure": 4,
+    "rejected": 1,
+    "missed_pulses": 42,
+    "mission_s": 206
+   },
+   {
+    "seed": 9,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 4,
+    "missed_pulses": 0,
+    "mission_s": 143
+   },
+   {
+    "seed": 10,
+    "ticks": 14,
+    "killed": 9,
+    "claimed": 9,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 4,
+    "missed_pulses": 83,
+    "mission_s": 189
+   },
+   {
+    "seed": 11,
+    "ticks": 14,
+    "killed": 10,
+    "claimed": 8,
+    "wrong": 0,
+    "unsure": 3,
+    "rejected": 1,
+    "missed_pulses": 3,
+    "mission_s": 179
+   }
+  ],
+  "show/new@0.95/looks2": [
+   {
+    "seed": 5,
+    "ticks": 14,
+    "killed": 8,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 5,
+    "missed_pulses": 2,
+    "mission_s": 179
+   },
+   {
+    "seed": 7,
+    "ticks": 14,
+    "killed": 9,
+    "claimed": 9,
+    "wrong": 0,
+    "unsure": 0,
+    "rejected": 8,
+    "missed_pulses": 0,
+    "mission_s": 185
+   },
+   {
+    "seed": 8,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 5,
+    "missed_pulses": 1,
+    "mission_s": 159
+   },
+   {
+    "seed": 9,
+    "ticks": 14,
+    "killed": 8,
+    "claimed": 9,
+    "wrong": 0,
+    "unsure": 4,
+    "rejected": 3,
+    "missed_pulses": 95,
+    "mission_s": 218
+   },
+   {
+    "seed": 10,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 6,
+    "missed_pulses": 26,
+    "mission_s": 163
+   },
+   {
+    "seed": 11,
+    "ticks": 14,
+    "killed": 8,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 6,
+    "missed_pulses": 10,
+    "mission_s": 174
+   }
+  ],
+  "show/old/looks1": [
+   {
+    "seed": 1,
+    "ticks": 14,
+    "killed": 3,
+    "claimed": 3,
+    "wrong": 0,
+    "unsure": 4,
+    "rejected": 10,
+    "missed_pulses": 0,
+    "mission_s": 169
+   },
+   {
+    "seed": 2,
+    "ticks": 14,
+    "killed": 5,
+    "claimed": 4,
+    "wrong": 0,
+    "unsure": 7,
+    "rejected": 12,
+    "missed_pulses": 0,
+    "mission_s": 218
+   },
+   {
+    "seed": 3,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 4,
+    "wrong": 0,
+    "unsure": 7,
+    "rejected": 10,
+    "missed_pulses": 41,
+    "mission_s": 213
+   },
+   {
+    "seed": 4,
+    "ticks": 14,
+    "killed": 5,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 4,
+    "rejected": 8,
+    "missed_pulses": 5,
+    "mission_s": 199
+   },
+   {
+    "seed": 5,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 4,
+    "rejected": 16,
+    "missed_pulses": 10,
+    "mission_s": 246
+   },
+   {
+    "seed": 7,
+    "ticks": 14,
+    "killed": 5,
+    "claimed": 5,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 13,
+    "missed_pulses": 0,
+    "mission_s": 188
+   },
+   {
+    "seed": 8,
+    "ticks": 14,
+    "killed": 9,
+    "claimed": 8,
+    "wrong": 0,
+    "unsure": 6,
+    "rejected": 12,
+    "missed_pulses": 1,
+    "mission_s": 251
+   },
+   {
+    "seed": 9,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 16,
+    "missed_pulses": 0,
+    "mission_s": 207
+   },
+   {
+    "seed": 10,
+    "ticks": 14,
+    "killed": 3,
+    "claimed": 3,
+    "wrong": 0,
+    "unsure": 10,
+    "rejected": 10,
+    "missed_pulses": 7,
+    "mission_s": 241
+   },
+   {
+    "seed": 11,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 3,
+    "rejected": 9,
+    "missed_pulses": 1,
+    "mission_s": 172
+   }
+  ],
+  "show/old/looks2": [
+   {
+    "seed": 5,
+    "ticks": 14,
+    "killed": 8,
+    "claimed": 5,
+    "wrong": 0,
+    "unsure": 10,
+    "rejected": 9,
+    "missed_pulses": 13,
+    "mission_s": 271
+   },
+   {
+    "seed": 7,
+    "ticks": 14,
+    "killed": 8,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 3,
+    "rejected": 10,
+    "missed_pulses": 6,
+    "mission_s": 210
+   },
+   {
+    "seed": 8,
+    "ticks": 14,
+    "killed": 4,
+    "claimed": 4,
+    "wrong": 0,
+    "unsure": 8,
+    "rejected": 7,
+    "missed_pulses": 67,
+    "mission_s": 232
+   },
+   {
+    "seed": 9,
+    "ticks": 14,
+    "killed": 8,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 3,
+    "rejected": 13,
+    "missed_pulses": 0,
+    "mission_s": 203
+   },
+   {
+    "seed": 10,
+    "ticks": 14,
+    "killed": 1,
+    "claimed": 2,
+    "wrong": 0,
+    "unsure": 4,
+    "rejected": 10,
+    "missed_pulses": 0,
+    "mission_s": 161
+   },
+   {
+    "seed": 11,
+    "ticks": 14,
+    "killed": 2,
+    "claimed": 4,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 11,
+    "missed_pulses": 0,
+    "mission_s": 166
+   }
+  ],
+  "test/new@0.785/looks1": [
+   {
+    "seed": 1,
+    "ticks": 14,
+    "killed": 3,
+    "claimed": 2,
+    "wrong": 0,
+    "unsure": 4,
+    "rejected": 0,
+    "missed_pulses": 83,
+    "mission_s": 152
+   },
+   {
+    "seed": 2,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 1,
+    "missed_pulses": 0,
+    "mission_s": 129
+   },
+   {
+    "seed": 3,
+    "ticks": 14,
+    "killed": 5,
+    "claimed": 4,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 2,
+    "missed_pulses": 14,
+    "mission_s": 145
+   },
+   {
+    "seed": 4,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 4,
+    "missed_pulses": 18,
+    "mission_s": 161
+   }
+  ],
+  "test/new@0.95/looks1": [
+   {
+    "seed": 1,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 5,
+    "wrong": 0,
+    "unsure": 3,
+    "rejected": 2,
+    "missed_pulses": 54,
+    "mission_s": 183
+   },
+   {
+    "seed": 2,
+    "ticks": 14,
+    "killed": 9,
+    "claimed": 8,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 2,
+    "missed_pulses": 7,
+    "mission_s": 143
+   },
+   {
+    "seed": 3,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 2,
+    "rejected": 1,
+    "missed_pulses": 4,
+    "mission_s": 137
+   },
+   {
+    "seed": 4,
+    "ticks": 14,
+    "killed": 4,
+    "claimed": 4,
+    "wrong": 0,
+    "unsure": 3,
+    "rejected": 4,
+    "missed_pulses": 4,
+    "mission_s": 154
+   }
+  ],
+  "test/old/looks1": [
+   {
+    "seed": 1,
+    "ticks": 14,
+    "killed": 1,
+    "claimed": 1,
+    "wrong": 0,
+    "unsure": 6,
+    "rejected": 18,
+    "missed_pulses": 5,
+    "mission_s": 223
+   },
+   {
+    "seed": 2,
+    "ticks": 14,
+    "killed": 6,
+    "claimed": 6,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 14,
+    "missed_pulses": 3,
+    "mission_s": 184
+   },
+   {
+    "seed": 3,
+    "ticks": 14,
+    "killed": 7,
+    "claimed": 7,
+    "wrong": 0,
+    "unsure": 1,
+    "rejected": 19,
+    "missed_pulses": 54,
+    "mission_s": 233
+   },
+   {
+    "seed": 4,
+    "ticks": 14,
+    "killed": 4,
+    "claimed": 4,
+    "wrong": 0,
+    "unsure": 3,
+    "rejected": 20,
+    "missed_pulses": 16,
+    "mission_s": 231
+   }
+  ]
+ },
+ "full_missions_totals": {
+  "show/new@0.785/looks1": {
+   "ticks": 140,
+   "killed": 74,
+   "claimed": 72,
+   "wrong": 0,
+   "unsure": 19,
+   "rejected": 38,
+   "missed_pulses": 275,
+   "mission_s": 1703
+  },
+  "show/new@0.785/looks2": {
+   "ticks": 84,
+   "killed": 46,
+   "claimed": 45,
+   "wrong": 0,
+   "unsure": 8,
+   "rejected": 27,
+   "missed_pulses": 17,
+   "mission_s": 995
+  },
+  "show/new@0.95/looks1": {
+   "ticks": 140,
+   "killed": 81,
+   "claimed": 73,
+   "wrong": 0,
+   "unsure": 19,
+   "rejected": 42,
+   "missed_pulses": 201,
+   "mission_s": 1712
+  },
+  "show/new@0.95/looks2": {
+   "ticks": 84,
+   "killed": 45,
+   "claimed": 45,
+   "wrong": 0,
+   "unsure": 9,
+   "rejected": 33,
+   "missed_pulses": 134,
+   "mission_s": 1078
+  },
+  "show/old/looks1": {
+   "ticks": 140,
+   "killed": 55,
+   "claimed": 53,
+   "wrong": 0,
+   "unsure": 49,
+   "rejected": 116,
+   "missed_pulses": 65,
+   "mission_s": 2104
+  },
+  "show/old/looks2": {
+   "ticks": 84,
+   "killed": 31,
+   "claimed": 29,
+   "wrong": 0,
+   "unsure": 30,
+   "rejected": 60,
+   "missed_pulses": 86,
+   "mission_s": 1243
+  },
+  "test/new@0.785/looks1": {
+   "ticks": 56,
+   "killed": 21,
+   "claimed": 19,
+   "wrong": 0,
+   "unsure": 8,
+   "rejected": 7,
+   "missed_pulses": 115,
+   "mission_s": 587
+  },
+  "test/new@0.95/looks1": {
+   "ticks": 56,
+   "killed": 26,
+   "claimed": 24,
+   "wrong": 0,
+   "unsure": 9,
+   "rejected": 9,
+   "missed_pulses": 69,
+   "mission_s": 617
+  },
+  "test/old/looks1": {
+   "ticks": 56,
+   "killed": 18,
+   "claimed": 18,
+   "wrong": 0,
+   "unsure": 11,
+   "rejected": 71,
+   "missed_pulses": 78,
+   "mission_s": 871
+  }
+ },
+ "photo_compression_audit": {
+  "note": "median of mean luma quantiser (lower = less compression) and median width x height, all photos",
+  "other_insect": [
+   11.5,
+   "500x375"
+  ],
+  "mite": [
+   1.3,
+   "431x500"
+  ],
+  "tick_inaturalist": [
+   11.5,
+   "452x500"
+  ],
+  "tick_microscope": [
+   8.0,
+   "1920x1080"
+  ],
+  "generic_negative": [
+   11.5,
+   "2804x2448"
+  ],
+  "microscope_background": [
+   4.6,
+   "640x480"
+  ]
+ },
+ "unseen_3d_models_check": {
+  "note": "2-epoch model trained without the SIMULATED dermacentor_adult and rhipicephalus_bursa (real photos of these genera were not filtered out), held-out seeds, threshold 0.95, [fired, targets]",
+  "without the two species": {
+   "amblyomma_adult": [
+    15,
+    18
+   ],
+   "dermacentor_adult": [
+    41,
+    54
+   ],
+   "field_ant": [
+    4,
+    56
+   ],
+   "garden_spider": [
+    0,
+    77
+   ],
+   "ground": [
+    0,
+    192
+   ],
+   "hyalomma_marginatum": [
+    61,
+    78
+   ],
+   "ixodes_nymph": [
+    50,
+    90
+   ],
+   "ixodes_ricinus_female": [
+    17,
+    36
+   ],
+   "ladybug_insect": [
+    0,
+    63
+   ],
+   "rhipicephalus_bursa": [
+    44,
+    60
+   ],
+   "velvet_mite": [
+    0,
+    84
+   ]
+  },
+  "final model": {
+   "amblyomma_adult": [
+    15,
+    18
+   ],
+   "dermacentor_adult": [
+    42,
+    54
+   ],
+   "field_ant": [
+    1,
+    56
+   ],
+   "garden_spider": [
+    0,
+    77
+   ],
+   "ground": [
+    0,
+    192
+   ],
+   "hyalomma_marginatum": [
+    61,
+    78
+   ],
+   "ixodes_nymph": [
+    50,
+    90
+   ],
+   "ixodes_ricinus_female": [
+    17,
+    36
+   ],
+   "ladybug_insect": [
+    0,
+    63
+   ],
+   "rhipicephalus_bursa": [
+    44,
+    60
+   ],
+   "velvet_mite": [
+    0,
+    84
+   ]
+  }
+ },
+ "limits": [
+  "Same garden terrain and same 3D tick models in training and test; training never used the short-mission corner, test and validation did.",
+  "Seeds 1-4 test, 5-8 validation (also threshold choice). Seeds 3, 4 and 6 were used earlier to choose the relief gate, the 0.90 show threshold and the darkening limit.",
+  "The threshold rule was changed from 0.785 to 0.95 after the first test run, using validation data only; both results are listed.",
+  "Simulator results do not prove field performance.",
+  "Real photos, test split, old at 0.9766 vs new at 0.95: tick recall 0.878 vs 0.832, iNaturalist tick recall 0.771 vs 0.691, accuracy 0.932 vs 0.916, other-insect class recall 0.916 vs 0.864, false ticks 17 vs 11 of 5811, tick AUC 0.9953 vs 0.9949. AUC is almost unchanged, so much of the recall drop comes from the stricter threshold. This model is for the simulator, not a replacement for the device model.",
+  "Mission results vary from run to run; the difference between the new model at 0.785 and 0.95 is mostly noise, read them as a range.",
+  "Mission seeds: 1-4 are the clean test. 5, 7 and 8 were validation seeds (5-8 also chose the threshold). 11 was also a training seed number, but in another part of the garden.",
+  "The browser-side generator of the simulator crops is not part of this script.",
+  "Perfect-classifier ceiling of the surrounding steps on validation: 0.68 of ticks for one scan frame."
+ ]
+}

@@ -15,7 +15,7 @@ export const HEAD_HEIGHT = 1.00;
 // ---- Yardımcı: 2K PBR Doku Yükleyici ----
 const texLoader = new THREE.TextureLoader();
 
-function loadPBRSet(prefix, repeatX, repeatY, maxAniso = 8) {
+export function loadPBRSet(prefix, repeatX, repeatY, maxAniso = 8) {
   const prep = (url, isColor = false) => {
     const t = texLoader.load(url);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -60,7 +60,7 @@ export function getMatHeight(x, z) {
 // 3. FOTOGERÇEKÇİ 0,70 × 0,70 m DOKUMA KETEN MAT ÖRTÜ
 // ============================================================================
 
-function buildRealisticTargetMat(canvasPBR, metalPBR) {
+export function buildRealisticTargetMat(canvasPBR, metalPBR) {
   const matGroup = new THREE.Group();
 
   // Doğal hafif dalgalı / kırışık dokuma kumaş geometrisi
@@ -209,7 +209,7 @@ function createSolarCellTexture() {
   return t;
 }
 
-function createLaserWarningTexture() {
+export function createLaserWarningTexture() {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 128;
   const x = c.getContext('2d');
@@ -236,7 +236,7 @@ function createLaserWarningTexture() {
   return t;
 }
 
-function buildPhotorealisticHardware(metalPBR) {
+export function buildPhotorealisticHardware(metalPBR) {
   const hardwareGroup = new THREE.Group();
 
   const aluMat = new THREE.MeshStandardMaterial({
