@@ -9,7 +9,7 @@ import { createLeafModel } from './insect_models.js';
 // Tüm türler InstancedMesh/InstancedBufferGeometry'dir: tür başına tek çizim.
 // ============================================================================
 
-function createRng(seed) {
+export function createRng(seed) {
   let s = seed;
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
@@ -39,7 +39,9 @@ function bladeGeometry(segs) {
 // iRoot: kök konumu + yön · iShape: boy, en, eğiklik, faz
 const BLADE_VERTEX = /* glsl */ `
   attribute vec4 iRoot; attribute vec4 iShape; attribute vec3 iTint;
-  uniform float uTime;
+  uniform float uTime, uLodGain;
+  uniform vec4 uWash;                      // pervane rüzgârı: konum (xyz) + güç
+  float gWide = 1.0;                       // uzaktaki seyrek yaprakları genişletir
   varying vec3 vTint; varying float vT; varying float vS; varying vec3 vWP;
   vec3 bladeN;
   vec3 blade() {
@@ -51,23 +53,32 @@ const BLADE_VERTEX = /* glsl */ `
     float s = max(abs(bend * 1.9), 0.001) * sign(bend + 0.0001);
     float y = h * sin(a) / s, f = h * (1.0 - cos(a)) / s;
     float twist = (iShape.w - 0.5) * 1.6 * t;
-    vec3 p = vec3(position.x * iShape.y * cos(twist), y, f + position.x * iShape.y * sin(twist));
+    float w = position.x * iShape.y * gWide;
+    vec3 p = vec3(w * cos(twist), y, f + w * sin(twist));
     vec3 n = normalize(vec3(position.x * 1.5 - sin(twist) * 0.6, sin(a) + 0.55, -cos(a) * 0.8));
     float c = cos(iRoot.w), d = sin(iRoot.w);
     p.xz = mat2(c, -d, d, c) * p.xz; n.xz = mat2(c, -d, d, c) * n.xz;
     p.x += gust * 0.05 * h * t * t;
+    if (uWash.w > 0.001) {
+      // Yere çarpıp yana yayılan hava: tam altta zayıf, çevresinde güçlü
+      vec2 away = iRoot.xz - uWash.xz;
+      float r = length(away), k = r / 0.24;
+      float push = uWash.w * k * exp(1.0 - k) * (0.78 + 0.22 * sin(uTime * 21.0 + iShape.w * 40.0 - r * 18.0));
+      p.xz += away / max(r, 0.02) * push * h * t * 0.85;
+      p.y *= 1.0 - 0.42 * push * t;
+    }
     bladeN = n;
     return p + iRoot.xyz;
   }
 `;
 
-function grassMaterials(uniforms) {
+export function grassMaterials(uniforms) {
   const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.78, metalness: 0, envMapIntensity: 0.38 });
   material.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${BLADE_VERTEX}`)
-      .replace('#include <beginnormal_vertex>', 'vec3 bladeP = blade(); vec3 objectNormal = bladeN;')
+      .replace('#include <beginnormal_vertex>', 'gWide = 1.0 + uLodGain * smoothstep(2.0, 9.0, distance(cameraPosition, iRoot.xyz)); vec3 bladeP = blade(); vec3 objectNormal = bladeN;')
       .replace('#include <begin_vertex>', 'vec3 transformed = bladeP; vTint = iTint; vT = uv.y; vS = uv.x; vWP = bladeP;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -104,7 +115,7 @@ const GREENS = [[0.080, 0.165, 0.022], [0.110, 0.200, 0.028], [0.062, 0.130, 0.0
 const DRY = [[0.27, 0.20, 0.080], [0.21, 0.145, 0.060], [0.31, 0.245, 0.110]];
 
 // place(rnd) → { x, z, scale } veya null; tutam tutam yerleştirir
-function grassLayer({ count, segs, uniforms, height, place, tuft, size, width, dryRate, seed, shadow }) {
+export function grassLayer({ count, segs, uniforms, height, place, tuft, size, width, dryRate, seed, shadow, materials = null }) {
   const g = bladeGeometry(segs), rnd = createRng(seed);
   const root = new Float32Array(count * 4), shape = new Float32Array(count * 4), tint = new Float32Array(count * 3);
   let n = 0, guard = 0;
@@ -138,7 +149,7 @@ function grassLayer({ count, segs, uniforms, height, place, tuft, size, width, d
   g.setAttribute('iShape', new THREE.InstancedBufferAttribute(shape, 4));
   g.setAttribute('iTint', new THREE.InstancedBufferAttribute(tint, 3));
   g.instanceCount = n;
-  const { material, depth } = grassMaterials(uniforms);
+  const { material, depth } = materials || grassMaterials(uniforms);
   const mesh = new THREE.Mesh(g, material);
   mesh.customDepthMaterial = depth;
   mesh.castShadow = shadow;
@@ -148,7 +159,7 @@ function grassLayer({ count, segs, uniforms, height, place, tuft, size, width, d
 }
 
 // ---- Küçük geometri kurucusu: renkli üçgen listesi ----
-class Mini {
+export class Mini {
   constructor() { this.p = []; this.c = []; this.i = []; }
   v(x, y, z, c) { this.p.push(x, y, z); this.c.push(...c); return this.p.length / 3 - 1; }
   tri(a, b, c) { this.i.push(a, b, c); }
@@ -185,7 +196,7 @@ class Mini {
   }
 }
 
-function cloverGeometry() {
+export function cloverGeometry() {
   const m = new Mini(), stem = [0.16, 0.20, 0.06];
   m.stem([[0, 0, 0], [0.002, 0.012, 0.001], [0.001, 0.026, 0.003]], 0.0006, stem);
   for (let k = 0; k < 3; k++) {
@@ -195,7 +206,7 @@ function cloverGeometry() {
   return m.build();
 }
 
-function plantainGeometry() {
+export function plantainGeometry() {
   const m = new Mini(), rnd = createRng(77);
   for (let k = 0; k < 9; k++) {
     const L = 0.040 + rnd() * 0.034, h = 0.010 + rnd() * 0.016;
@@ -205,7 +216,7 @@ function plantainGeometry() {
   return m.build();
 }
 
-function daisyGeometry() {
+export function daisyGeometry() {
   const m = new Mini(), rnd = createRng(31);
   const H = 0.085, top = [0.006, H, 0.004];
   m.stem([[0, 0, 0], [0.002, H * 0.4, 0.001], [0.004, H * 0.75, 0.003], top], 0.0009, [0.13, 0.20, 0.06], 5);
@@ -224,7 +235,7 @@ function daisyGeometry() {
   return m.build();
 }
 
-function seedHeadGeometry() {
+export function seedHeadGeometry() {
   const m = new Mini(), rnd = createRng(53), H = 0.205;
   const at = (t) => [0.030 * t * t, H * t, 0.010 * t * t];
   m.stem([0, 0.25, 0.5, 0.75, 1].map(at), 0.0009, [0.34, 0.30, 0.13]);
@@ -236,7 +247,7 @@ function seedHeadGeometry() {
   return m.build();
 }
 
-function rockGeometry(seed, rough) {
+export function rockGeometry(seed, rough) {
   const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, c = [];
   for (let i = 0; i < p.count; i++) {
     const v = new THREE.Vector3().fromBufferAttribute(p, i);
@@ -255,7 +266,7 @@ function rockGeometry(seed, rough) {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 
 // opts.place(rnd) → [x, z] veya null
-function scatter(geometry, material, count, seed, { place, height, scale, tilt = 0.15, lift = 0, tint = null, shadow = true }) {
+export function scatter(geometry, material, count, seed, { place, height, scale, tilt = 0.15, lift = 0, tint = null, shadow = true }) {
   const mesh = new THREE.InstancedMesh(geometry, material, count), rnd = createRng(seed);
   let n = 0, guard = 0;
   while (n < count && guard++ < count * 30) {
@@ -278,7 +289,7 @@ function scatter(geometry, material, count, seed, { place, height, scale, tilt =
 
 export function createVegetation({ height, matHalf }) {
   const group = new THREE.Group();
-  const uniforms = { uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.4) }, uSunColor: { value: new THREE.Color(1, 1, 1) } };
+  const uniforms = { uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.4) }, uSunColor: { value: new THREE.Color(1, 1, 1) }, uWash: { value: new THREE.Vector4() }, uLodGain: { value: 0 } };
   const offMat = (x, z, pad) => Math.max(Math.abs(x), Math.abs(z)) > matHalf + pad;
   const disc = (rnd, r0, r1, power) => {
     const a = rnd() * Math.PI * 2, r = r0 + Math.pow(rnd(), power) * (r1 - r0);
