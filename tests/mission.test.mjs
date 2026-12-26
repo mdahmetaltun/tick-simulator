@@ -93,3 +93,14 @@ test('zeminden yükselmeyen lekeye, yapay zekâ kene dese bile ateş edilmez', a
   await run(m, () => m.state === 'done');
   assert.equal(log.filter((e) => e.type === 'pulse').length, 0); assert.ok(m.stats.rejected >= 1);
 });
+
+test('ilk hızlı bakışta seçilemeyen keneye başka açıdan bir kez daha bakılır, sonra vazgeçilir', async () => {
+  for (const [good, kills] of [[2, 1], [99, 0]]) {
+    const c = [tick(1.2, 0.5)], { m } = rig({ creatures: c, cfg: { quickLooks: 2 } }), looks = m.sense.looks, seen = [];
+    m.sense.looks = async (l, ts) => { seen.push({ x: l.x, z: l.z, t: m.t }); return seen.length < good ? ts.map(() => ({ found: false, p: 0 })) : looks(l, ts); };
+    m.start(); await run(m, () => m.state === 'done' || (seen.length > 1 && m.t > seen[0].t + 5 && kills === 0));
+    assert.equal(m.stats.kills, kills); assert.equal(seen.length >= 2, true);
+    assert.ok(Math.hypot(seen[1].x - seen[0].x, seen[1].z - seen[0].z) >= 0.08);
+    if (!kills) assert.equal(seen.length, 2);
+  }
+});

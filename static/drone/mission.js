@@ -20,6 +20,7 @@ export const CFG = {
   halfAlong: 0.155, halfAcross: 0.275,
   suspectP: 0.05,               // hızlı bakışta inceleme başlatan olasılık (yalnız zeminden yükselen lekede)
   maxScanLag: 0.24, lookLag: 0.12, aimLag: 0.04,   // algı sonucu bu kadar gecikirse benzetim saati bekler (s)
+  quickLooks: 1, lookShift: 0.08,   // seçilemeyen yere en çok bu kadar kez, en az bu kadar kayarak bakılır (m)
   looksPerFrame: 6, inspectTries: 7, minTries: 4,
   minRelief: 0.8,               // çevresinden bu kadar yükselmeyen leke zemin desenidir (mm)
   pulseGap: 0.10, pulseJ: 0.10, maxSalvos: 4,
@@ -168,26 +169,37 @@ export class Mission {
     this.lastFrame = { x: lens.x, z: lens.z, t: this.t }; this.stats.frames++;
     this.coverage.mark(lens.x, lens.z, this.cfg.halfAlong, this.cfg.halfAcross, yaw);
     this.ask(this.sense.scan(lens, yaw), this.cfg.maxScanLag, ({ targets }) => {
-      const fresh = targets.filter((c) => !this.known(c)).slice(0, this.cfg.looksPerFrame);
+      const fresh = targets.filter((c) => !this.known(c))
+        .sort((a, b) => this.seen(a) - this.seen(b)).slice(0, this.cfg.looksPerFrame);      // önce hiç bakılmamış yerler
       if (!fresh.length || this.state !== 'scan') return;
       this.stats.looks += fresh.length;
-      this.ask(this.sense.looks(this.body.lens, fresh), this.cfg.maxScanLag, (res) => {
+      const eye = this.body.lens;
+      this.ask(this.sense.looks(eye, fresh), this.cfg.maxScanLag, (res) => {
         res.forEach((r, i) => {
           const c = r.found ? { ...fresh[i], x: r.x, z: r.z, sizeMm: r.sizeMm } : fresh[i];
-          if (r.found && r.p >= this.cfg.suspectP && !this.isFlat(r)) { if (!this.queue.some((o) => this.near(o, c, 6))) this.queue.push({ ...c, p: r.p, ray: fresh[i].ray }); } else this.visited.push({ x: c.x, z: c.z, t: this.t });
+          if (r.found && r.p >= this.cfg.suspectP && !this.isFlat(r)) { if (!this.queue.some((o) => this.near(o, c, 6))) this.queue.push({ ...c, p: r.p, ray: fresh[i].ray }); } else this.passed(c, eye);
         });
         if (this.queue.length && this.state === 'scan') { this.resumeAt = { x: this.body.pos.x, z: this.body.pos.z }; this.act.emit('suspect', { n: this.queue.length }); this.nextTarget(); }
       });
     });
   }
 
+  seen(c) { return +this.visited.some((v) => this.near(v, c, 12)); }
+
+  /** Hızlı bakışta seçilemeyen yer: önü yaprakla kapalı olabilir, başka açıdan bir kez daha bakılır. */
+  passed(c, eye) {
+    const v = this.visited.find((o) => this.near(o, c, 12)), looks = (v?.looks || 0) + 1;
+    if (v) this.visited.splice(this.visited.indexOf(v), 1);
+    this.visited.push({ x: c.x, z: c.z, t: this.t, looks, from: { x: eye.x, z: eye.z } });
+  }
   isFlat(r) { return r.relief != null && r.relief < this.cfg.minRelief; }
   near(a, b, mm) { return Math.hypot(a.x - b.x, a.z - b.z) < mm / 1000 * this.scale; }
 
   /** Az önce bakılan yere ya da vurulmuş keneye yeniden bakılmaz. */
   known(c) {
     this.visited = this.visited.filter((v) => this.t - v.t < 25);
-    return this.visited.some((v) => this.near(v, c, 12)) || this.kills.some((k) => this.near(k, c, 14));
+    const p = this.body.pos, again = (v) => v.looks < this.cfg.quickLooks && Math.hypot(p.x - v.from.x, p.z - v.from.z) >= this.cfg.lookShift;
+    return this.visited.some((v) => this.near(v, c, 12) && !again(v)) || this.kills.some((k) => this.near(k, c, 14));
   }
 
   // ---- inceleme ve atış -------------------------------------------------------

@@ -12,7 +12,7 @@ import { Sensors, MIN_CANVAS } from './sensors.js';
 import { Visitors } from './visitors.js';
 import { Effects } from './effects.js';
 import { ViewCameras } from './cameras.js';
-import { Mission } from './mission.js';
+import { Mission, CFG } from './mission.js';
 
 const $ = (id) => document.getElementById(id), params = new URLSearchParams(location.search);
 const num = (v, d = 0) => v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -100,7 +100,7 @@ function newGarden() {
   mission = new Mission({
     area: area(), obstacles: OBSTACLES, pad: { x: PAD.x, y: PAD.y + LENS_Y, z: PAD.z }, thresholds, manual: $('manual').checked, scale,
     sense: { scan: (l, y) => sensors.scan(l, y), looks: (l, t) => sensors.looks(l, t), inspect: (l, t, k) => sensors.inspect(l, t, k), radar: () => visitors.nearest(mission.body.pos) },
-    act: { ground: gardenHeight, pulse, emit }, cfg: manualClock ? {} : LIVE,
+    act: { ground: gardenHeight, pulse, emit }, cfg: { ...(manualClock ? {} : LIVE), quickLooks: Number(params.get('looks')) || CFG.quickLooks },
   });
   $('log').innerHTML = ''; $('btnStart').textContent = 'Kalkış'; mapBase(); hud(); drawMap();
 }
