@@ -122,7 +122,7 @@ const MAX_PART_MM2 = 22, MAX_SIZE_MM = 9.3;
  * ortancasıdır; koyu, yeşil olmayan gövde de (Hyalomma) kızıl bacaklar gibi sayılır.
  * Yaprağın böldüğü parçalar birleştirilir. Canlı olamayacak kadar büyük parça
  * (çıplak toprak) yeni zemin sayılıp içi ayrıca aranır.
- * @returns { x, y, sizeMm (gövde boyu kestirimi) } ya da null
+ * @returns { x, y, sizeMm (gövde boyu kestirimi), dark (gövde parlaklığı, 0-255) } ya da null
  */
 export function findCreature(rgba, W, { pxPerMm, scale = 1 }) {
   const unit = pxPerMm * scale, k = Math.max(1, Math.round(unit / 9)), u = unit / k, minN = 0.12 * u * u;
@@ -146,5 +146,9 @@ export function findCreature(rgba, W, { pxPerMm, scale = 1 }) {
   const cx = sx / n, cy = sy / n, a = sxx / n - cx * cx, b = syy / n - cy * cy, c = sxy / n - cx * cy, t = Math.sqrt((a - b) ** 2 / 4 + c * c);
   const major = 4 * Math.sqrt((a + b) / 2 + t), minor = 4 * Math.sqrt(Math.max(1 / 12, (a + b) / 2 - t)), sizeMm = major / u;
   if (sizeMm > MAX_SIZE_MM) return null;
-  return { x: (cx + 0.5) * k, y: (cy + 0.5) * k, sizeMm, areaMm2: n / (u * u), fill: n / (Math.PI / 4 * major * minor) };
+  // Koyuluk yalnız canlının kendi piksellerinden okunur: üstünden geçen yaprak ve parlama ölçüyü kaydırmasın
+  const own = [], r2 = (0.35 * major) ** 2;
+  for (const p of body) for (const i of p.px) { const x = i % w; if ((x - cx) ** 2 + ((i - x) / w - cy) ** 2 <= r2) own.push(L[i]); }
+  const dark = median(own.length ? own : body[0].px.map((i) => L[i]));
+  return { x: (cx + 0.5) * k, y: (cy + 0.5) * k, sizeMm, dark, areaMm2: n / (u * u), fill: n / (Math.PI / 4 * major * minor) };
 }

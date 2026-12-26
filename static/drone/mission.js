@@ -23,7 +23,7 @@ export const CFG = {
   quickLooks: 1, lookShift: 0.08,   // seçilemeyen yere en çok bu kadar kez, en az bu kadar kayarak bakılır (m)
   looksPerFrame: 6, inspectTries: 7, minTries: 4,
   minRelief: 0.8,               // çevresinden bu kadar yükselmeyen leke zemin desenidir (mm)
-  pulseGap: 0.10, pulseJ: 0.10, maxSalvos: 4, burntAt: 0.80,
+  pulseGap: 0.10, pulseJ: 0.10, maxSalvos: 4, burntAt: 0.80, deadAt: 0.85,
   safeRadius: 4.0, lockTime: 60, safeAlt: 2.6,
   flightTime: 18 * 60, reserve: 0.18, chargeTime: 25,
   clearance: 0.36,
@@ -299,7 +299,7 @@ export class Mission {
       if (!t.check) { t.check = { ...r, t: this.t }; return; }
       const moved = Math.hypot(r.x - t.check.x, r.z - t.check.z) * 1000 / this.scale;
       t.x = r.x; t.y = r.y; t.z = r.z;
-      if (t.total && moved < 0.6 && r.dark < t.dark0 * 0.88) { this.kills.push({ x: t.x, z: t.z, t: this.t, sizeMm: t.sizeMm, p: t.best }); this.stats.kills++; this.act.emit('kill', { x: t.x, y: t.y, z: t.z, sizeMm: t.sizeMm, p: t.best }); this.finish('vuruldu'); return; }
+      if (t.total && moved < 0.6 && r.dark < t.dark0 * this.cfg.deadAt) { this.kills.push({ x: t.x, z: t.z, t: this.t, sizeMm: t.sizeMm, p: t.best }); this.stats.kills++; this.act.emit('kill', { x: t.x, y: t.y, z: t.z, sizeMm: t.sizeMm, p: t.best }); this.finish('vuruldu'); return; }
       if (t.salvos < this.cfg.maxSalvos) this.beginFire(); else { this.stats.unsure++; this.finish('doğrulanamadı'); }
     });
   }

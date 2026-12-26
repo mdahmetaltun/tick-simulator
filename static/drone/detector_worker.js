@@ -18,15 +18,6 @@ async function toJpeg(bitmap, sx, sy, s, size = 224) {
   return { b64: btoa(str), preview: c.transferToImageBitmap() };
 }
 
-function meanLuma(a, W, H, x, y, r) {
-  let s = 0, n = 0;
-  for (let j = Math.max(0, Math.round(y - r)); j <= Math.min(H - 1, y + r); j++) for (let i = Math.max(0, Math.round(x - r)); i <= Math.min(W - 1, x + r); i++) {
-    if ((i - x) ** 2 + (j - y) ** 2 > r * r) continue;
-    const k = (j * W + i) * 4; s += a[k] + a[k + 1] + a[k + 2]; n++;
-  }
-  return n ? s / n / 3 : 0;
-}
-
 const jobs = {
   async read({ bmp, W, H }) { const { data } = pixels(bmp, W, H); bmp.close(); return [{ px: data }, [data.buffer]]; },
 
@@ -45,7 +36,7 @@ const jobs = {
     // İki kadraj: yaprak gövdenin bir bölümünü örttüyse geniş olan daha doğru çerçeveler
     const sides = (c ? [Math.max(4.5, c.sizeMm * 2.2), Math.max(5.5, c.sizeMm * 3.0)] : [12]).map((mm) => Math.min(W, mm * u));
     const x = c ? c.x : W / 2, y = c ? c.y : W / 2;
-    const out = { found: !!c, x, y, sizeMm: c?.sizeMm ?? 0, dark: c ? meanLuma(a, W, W, x, y, Math.max(2, c.sizeMm * u * 0.28)) : 0 };
+    const out = { found: !!c, x, y, sizeMm: c?.sizeMm ?? 0, dark: c?.dark ?? 0 };
     const crops = await Promise.all(sides.map((s) => toJpeg(bmp, Math.min(W - s, Math.max(0, x - s / 2)), Math.min(W - s, Math.max(0, y - s / 2)), s)));
     bmp.close();
     out.b64 = classify ? crops.map((j) => j.b64) : [];
