@@ -55,7 +55,6 @@ export class Mission {
 
   get label() { return LABEL[this.state]; }
   get airborne() { return !['docked', 'charge', 'done'].includes(this.state); }
-  get laserArmed() { return this.state === 'fire' && this.lock <= 0; }
 
   set(state) { if (state === this.state) return; const from = this.state; this.state = state; this.stateT = 0; this.act.emit('state', { from, state, label: LABEL[state] }); }
   start() { if (this.state === 'docked' || this.state === 'charge') this.set('takeoff'); }
@@ -73,7 +72,7 @@ export class Mission {
     if (b) {
       if (b.ready) {
         this.busy = null;
-        if (b.ready.error) { this.act.emit('error', { message: String(b.ready.error.message || b.ready.error) }); if (!this.failed) { this.failed = true; } } else { this.failed = false; if (!b.cancelled) b.done(b.ready.r); }
+        if (b.ready.error) this.fault(b.ready.error); else { this.fails = 0; if (!b.cancelled) b.done(b.ready.r); }
       } else if ((b.age += dt) > b.maxLag) return false;
     }
     this.t += dt; this.stateT += dt;
@@ -89,6 +88,13 @@ export class Mission {
       this.rotor = Math.min(1, this.rotor + dt * 0.7);
     } else this.rotor = Math.max(0, this.rotor - dt * 0.55);
     return true;
+  }
+
+  /** Göremeyen drone uçmaya devam etmez: art arda üç hatada platforma döner. */
+  fault(error) {
+    this.fails = (this.fails || 0) + 1;
+    if (this.fails === 1) this.act.emit('error', { message: String(error.message || error) });
+    if (this.fails === 3) { this.act.emit('error', { message: 'Algı çalışmıyor, platforma dönülüyor' }); this.abort(); }
   }
 
   // ---- güvenlik -----------------------------------------------------------
@@ -117,7 +123,7 @@ export class Mission {
 
   // ---- uçuş -----------------------------------------------------------------
   takeoff(dt) {
-    if (this.rotor < 0.98) return;
+    if (this.rotor < 0.98 || this.lock > 0) return;
     if (this.body.moveTo({ x: this.pad.x, y: this.cfg.transitAlt, z: this.pad.z }, 0.7, dt) < 0.04) this.go(this.clearOf(this.resumeAt || this.path[Math.min(this.index, this.path.length - 1)]), 'transit');
   }
 
@@ -216,7 +222,7 @@ export class Mission {
       t.streak = r.found && r.p >= this.thresholds.t_high ? t.streak + 1 : 0;
       this.act.emit('look', { p: r.found ? r.p : 0, streak: t.streak, tries: t.tries });
       if (t.streak >= 2) { if (this.manual) this.set('confirm'); else this.beginFire(); return; }
-      if (t.tries >= this.cfg.inspectTries || (t.tries >= this.cfg.minTries && t.best < 0.5)) {
+      if (t.tries >= this.cfg.inspectTries || (t.tries >= this.cfg.minTries && t.best < 0.5) || (t.tries >= 2 && t.best < 0.10)) {
         if (t.best >= 0.5) { this.stats.unsure++; this.finish('kararsız'); } else { this.stats.rejected++; this.finish('kene değil'); }
       }
     });

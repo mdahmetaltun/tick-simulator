@@ -45,8 +45,8 @@ export class ViewCameras {
     else if (name === 'chase') { p = at.clone().addScaledVector(f, -1.05).addScaledVector(s, 0.75).add(V(0, 0.42, 0)); q = at.clone().addScaledVector(f, 0.25).add(V(0, -0.08, 0)); }
     else if (name === 'low') { p = at.clone().addScaledVector(f, 1.25).addScaledVector(s, 0.55); p.y = this.height(p.x, p.z) + 0.24; q = at.clone().add(V(0, -0.02, 0)); fov = 44; }
     else if (name === 'high') { p = at.clone().addScaledVector(s, 2.3).addScaledVector(f, -1.2).add(V(0, 1.7, 0)); q = at.clone().add(V(0, -0.2, 0)); }
-    else if (name === 'near') { p = at.clone().addScaledVector(f, 0.62).addScaledVector(s, 0.62).add(V(0, 0.10, 0)); q = at.clone().add(V(0, -0.10, 0)); fov = 38; }
-    else { const k = 0.075 + 0.022 * scale; q = V(t.x, t.y + 0.004 * scale, t.z); const a = yaw + 0.9 + Math.sin(this.clock * 0.25) * 0.25; p = V(t.x + Math.sin(a) * k, Math.max(t.y, this.height(t.x, t.z)) + k * 0.95, t.z + Math.cos(a) * k); fov = 34; }
+    else if (name === 'near') { p = at.clone().addScaledVector(f, 0.80).addScaledVector(s, 0.72).add(V(0, 0.16, 0)); q = at.clone().add(V(0, -0.09, 0)); fov = 40; }
+    else { const k = 0.030 + 0.016 * scale; q = V(t.x, t.y + 0.004 * scale, t.z); const a = yaw + 0.9 + Math.sin(this.clock * 0.25) * 0.25; p = V(t.x + Math.sin(a) * k, Math.max(t.y, this.height(t.x, t.z)) + k * 2.1, t.z + Math.cos(a) * k); fov = 32; }
     p.x = Math.min(7.3, Math.max(-7.4, p.x)); p.z = Math.min(4.9, Math.max(-4.75, p.z));
     p.y = Math.max(p.y, this.height(p.x, p.z) + 0.05);
     const jump = cut && (name === 'tick' || this.last === 'tick' || this.pos.distanceTo(p) > 2.5), k = jump ? 1 : 1 - Math.exp(-dt * 2.6);

@@ -69,3 +69,9 @@ test('algı yanıt vermezse benzetim saati bekler', async () => {
 });
 
 test('darbe sayısı sabit cihazın kuralıyla aynı', () => { assert.equal(pulsesFor(3.5), 4); assert.equal(pulsesFor(1), 1); assert.equal(pulsesFor(20), 26); });
+
+test('yapay zekâ çökerse ateş etmeden platforma döner', async () => {
+  const { m, log } = rig({ creatures: [tick(1.2, 0.5)] }); m.sense.looks = m.sense.scan = async () => { throw new Error('bağlantı yok'); }; m.start();
+  await run(m, () => m.state === 'done');
+  assert.equal(m.state, 'done'); assert.equal(m.stats.shots, 0); assert.equal(log.filter((e) => e.type === 'error').length, 2);
+});

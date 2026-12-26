@@ -22,7 +22,7 @@ export function createDrone() {
   const profile = new THREE.Shape(); const W = 0.062, L = 0.115, R = 0.035;
   profile.moveTo(-W + R, -L); profile.lineTo(W - R, -L); profile.quadraticCurveTo(W, -L, W, -L + R); profile.lineTo(W, L - R); profile.quadraticCurveTo(W, L, W - R, L);
   profile.lineTo(-W + R, L); profile.quadraticCurveTo(-W, L, -W, L - R); profile.lineTo(-W, -L + R); profile.quadraticCurveTo(-W, -L, -W + R, -L);
-  const extrude = (depth, bevel) => new THREE.ExtrudeGeometry(profile, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 5, curveSegments: 10 }).rotateX(-Math.PI / 2);
+  const extrude = (depth, bevel) => new THREE.ExtrudeGeometry(profile, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 14, curveSegments: 28 }).rotateX(-Math.PI / 2);
   add(extrude(0.026, 0.010), shell, 0, 0.158, 0);
   add(extrude(0.010, 0.004), carbon, 0, 0.140, 0);
   add(new THREE.BoxGeometry(0.066, 0.022, 0.120), dark, 0, 0.200, 0.006);        // pil

@@ -42,7 +42,6 @@ function cat() {
   const root = new THREE.Group(), fur = mat(0x8f7a63, 0.95), dark = mat(0x5b4a3a, 0.95), pale = mat(0xd8cbb8, 0.95), eye = mat(0x9bb53c, 0.2);
   const b = group(root, 0, 0.205, 0);
   const trunk = part(new THREE.CapsuleGeometry(0.058, 0.20, 10, 22), fur, b); trunk.rotation.x = Math.PI / 2; trunk.scale.set(0.92, 1, 1.12);
-  for (let i = 0; i < 5; i++) { const t = part(new THREE.TorusGeometry(0.0585, 0.006, 6, 22, 3.6), dark, b, 0, 0.003, -0.10 + i * 0.045); t.rotation.z = -0.23; t.scale.set(0.93, 1.13, 1); }
   const neck = part(new THREE.CapsuleGeometry(0.037, 0.05, 8, 16), fur, b, 0, 0.045, 0.165); neck.rotation.x = 0.8;
   const h = group(b, 0, 0.092, 0.205);
   part(new THREE.SphereGeometry(0.046, 22, 18), fur, h).scale.set(1, 0.92, 0.96);
