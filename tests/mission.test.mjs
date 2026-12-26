@@ -145,3 +145,19 @@ test('etkisiz kalan atıştan sonra kene yeniden tanınırsa atış yinelenir', 
   await run(m, () => m.state === 'done');
   assert.ok(log.filter((e) => e.type === 'fire').length >= 2); assert.equal(m.stats.kills, 1);
 });
+
+test('hızlı bakışta düz ölçülen ama kene denen yer elenmez, yakından bakılır; toprak lekesi yine elenir', async () => {
+  for (const [p, seen] of [[0.9, 1], [0.2, 0]]) {
+    const { m } = rig({ creatures: [tick(1.2, 0.5, p)] }), looks = m.sense.looks;
+    m.sense.looks = async (l, ts) => (await looks(l, ts)).map((r) => ({ ...r, relief: 0 })); m.start();
+    await run(m, () => m.state === 'done'); assert.equal(m.stats.inspected > 0 ? 1 : 0, seen);
+  }
+});
+
+test('yeni atışta tek darbe atılmadan ne atış kesilir ne de kene vuruldu sayılır', async () => {
+  const c = [tick(1.2, 0.5)], { m, log } = rig({ creatures: c }), inspect = m.sense.inspect; c[0].hits = -1e6;
+  // İlk atıştan sonra kene gölgeye girer: canlıdır ama koyu görünür
+  m.sense.inspect = async (l, t, track) => { const r = await inspect(l, t, track); if (r.found) r.dark = m.target?.salvos >= 2 ? 60 : 100; return r; };
+  m.start(); await run(m, () => m.target?.salvos === 2 && m.state === 'verify');
+  const i = log.findLastIndex((e) => e.type === 'fire'); assert.ok(log.slice(i).some((e) => e.type === 'pulse'));
+});
