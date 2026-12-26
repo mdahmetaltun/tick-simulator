@@ -354,7 +354,7 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
   const spot = (test) => (r) => { const x = GARDEN.x0 + r() * 15, z = GARDEN.z0 + r() * 10; return !onMat(x, z, 0.04) && !isPaved(x, z, 0.02) && test(x, z, r) ? [x, z] : null; };
   const grey = (lo, hi) => (r) => { const v = lo + r() * (hi - lo); return [v, v, v]; };
   const H = gardenHeight, perches = [];
-  const put = (m) => { for (const c of cells(m)) scene.add(c); };
+  const plots = [], put = (m) => { for (const c of cells(m)) { scene.add(c); if (c.castShadow) { c.computeBoundingSphere(); plots.push(c); } } };
   put(scatter(cloverGeometry(), leafMat, 9000, 11, { height: H, tilt: 0.3, scale: (r) => 0.75 + r() * 0.8, tint: grey(0.75, 1.25), place: spot((x, z) => fbm(x * 1.4 + 70, z * 1.4 + 31) > 0.56), shadow: false }));
   put(scatter(plantainGeometry(), leafMat, 260, 17, { height: H, tilt: 0.12, scale: (r) => 0.7 + r() * 0.7, tint: grey(0.8, 1.2), place: spot(() => true) }));
   put(scatter(daisyGeometry(), leafMat, 420, 23, { height: H, tilt: 0.2, scale: (r) => 0.6 + r() * 0.5, place: spot((x, z) => fbm(x * 1.1 + 9, z * 1.1 + 80) > 0.55) }));
@@ -370,7 +370,7 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
   const dead = createLeafModel(), nearTree = (x, z) => Math.hypot(x - TREE.x, z - TREE.z);
   put(scatter(straw.build(), dryMat, 5200, 41, { height: H, lift: 0.0012, tilt: 0.1, shadow: false, place: spot(() => true), scale: (r) => [0.012 + r() * r() * 0.055, 0.03, 0.028 + r() * 0.02], tint: (r) => { const v = 0.55 + r() * 0.5; return [0.36 * v, 0.275 * v, 0.155 * v]; } }));
   put(scatter(twig.build(), dryMat, 260, 43, { height: H, lift: 0.001, tilt: 0.06, place: spot((x, z, r) => r() < 1.3 - nearTree(x, z) * 0.35), scale: (r) => { const l = 0.03 + r() * 0.08; return [l, l * 0.8, l]; }, tint: (r) => { const v = 0.6 + r() * 0.5; return [0.20 * v, 0.145 * v, 0.10 * v]; } }));
-  put(scatter(dead.mesh.geometry, dead.material, 420, 47, { height: H, lift: 0.004, tilt: 0.25, place: spot((x, z, r) => r() < 1.25 - nearTree(x, z) * 0.30 || r() < 0.03), scale: (r) => 0.028 + r() * 0.035, tint: (r) => { const v = 0.6 + r() * 0.5; return [v, v * 0.95, v * 0.9]; } }));
+  put(scatter(dead.mesh.geometry, dead.material, 420, 47, { height: H, lift: 0.004, tilt: 0.25, shadow: false, place: spot((x, z, r) => r() < 1.25 - nearTree(x, z) * 0.30 || r() < 0.03), scale: (r) => 0.028 + r() * 0.035, tint: (r) => { const v = 0.6 + r() * 0.5; return [v, v * 0.95, v * 0.9]; } }));
   for (const [i, [count, r0, r1, col, rough]] of [[260, 0.004, 0.014, [0.36, 0.33, 0.28], 0.10], [1500, 0.002, 0.007, [0.150, 0.098, 0.060], 0.42]].entries()) {
     put(scatter(rockGeometry(i + 1, rough), stoneMat, count, 60 + i, { height: H, tilt: 0.5, place: spot((x, z) => i === 0 || bareness(x, z, 0, BIAS) > 0.3), scale: (r) => { const s = r0 + r() ** 2.4 * (r1 - r0); return [s * (0.8 + r() * 0.5), s, s * (0.8 + r() * 0.5)]; }, tint: (r) => { const v = 0.75 + r() * 0.5; return col.map((q) => q * v); } }));
   }
@@ -413,6 +413,7 @@ export async function createGarden(scene, renderer, { quality = 1 } = {}) {
     setWash(x, y, z, power) { uniforms.uWash.value.set(x, y, z, power); },
     /** Her çizimden önce: karoların yoğunluğunu bakış noktasına göre ayarlar. */
     setView(p, focus = null) {
+      for (const m of plots) { const s = m.boundingSphere; m.castShadow = Math.hypot(s.center.x - p.x, s.center.z - p.z) < s.radius + 2.0; }     // uzaktaki küçük bitkinin gölgesi seçilmez
       for (const t of tiles) {
         const d = Math.hypot(t.cx - p.x, Math.max(0, p.y - 0.8), t.cz - p.z);
         t.mesh.renderOrder = d * 0.01;                        // yakındaki ot önce: arkasında kalanlar boyanmaz

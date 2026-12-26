@@ -61,7 +61,7 @@ export class Wildlife {
     };
     initBehaviorState(e);
     e.modeTimer = 0.4 + rnd() * 3; e.stridePhase = rnd() * 6; e.questTime = rnd() * 10; e.targetAng = e.ang;
-    e.body = bodyLength(spec.id, this.meshOf(e));
+    e.skin = this.meshOf(e); e.body = bodyLength(spec.id, e.skin);
     if (spec.category === 'tick' && rnd() < 0.30) {
       const near = this.perches.filter((p) => Math.hypot(p.x - x, p.z - z) < 1.6 && p.x > area.x0 && p.x < area.x1 && p.z > area.z0 && p.z < area.z1 && !p.used);
       if (near.length) { const p = near[Math.floor(rnd() * near.length)]; p.used = true; e.climb = { p, t: 0.30 + rnd() * 0.42, goal: 0.35 + rnd() * 0.38 }; }
@@ -93,6 +93,9 @@ export class Wildlife {
       g.quaternion.setFromUnitVectors(UP, n).multiply(new THREE.Quaternion().setFromAxisAngle(UP, e.ang + Math.PI));
     }
   }
+
+  /** Uzaktaki canlının gölgesi seçilmez, çizilmez. */
+  setView(p) { for (const e of this.list) if (e.skin) e.skin.castShadow = Math.hypot(e.x - p.x, e.z - p.z) < 2.2 * Math.max(1, this.scale / 2); }
 
   /** Gövde merkezi (dünya) */
   center(e, out = new THREE.Vector3()) { return e.group.localToWorld(out.set(0, e.body.top * 0.8, e.body.mid)); }

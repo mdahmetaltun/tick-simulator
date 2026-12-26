@@ -86,3 +86,10 @@ test('yürüyen keneyi önünden vurur; gözden kaybolanı vuruldu saymaz', asyn
     assert.equal(m.stats.kills, 0); assert.ok(hits / shots > 0.9, `isabet ${hits}/${shots}`);
   }
 });
+
+test('zeminden yükselmeyen lekeye, yapay zekâ kene dese bile ateş edilmez', async () => {
+  const c = [tick(1.2, 0.5)], { m, log } = rig({ creatures: c }), inspect = m.sense.inspect;
+  m.sense.inspect = async (...a) => ({ ...await inspect(...a), relief: 0.1 }); m.start();
+  await run(m, () => m.state === 'done');
+  assert.equal(log.filter((e) => e.type === 'pulse').length, 0); assert.ok(m.stats.rejected >= 1);
+});

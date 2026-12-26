@@ -8,7 +8,7 @@ import { preloadInsectModels } from '../insect_models.js';
 import { createGarden, GARDEN, SCAN_AREA, SHORT_AREA, OBSTACLES, PAD, DEVICE, gardenHeight } from './garden.js';
 import { createDrone, LENS_Y } from './drone_model.js';
 import { Wildlife } from './wildlife.js';
-import { Sensors } from './sensors.js';
+import { Sensors, MIN_CANVAS } from './sensors.js';
 import { Visitors } from './visitors.js';
 import { Effects } from './effects.js';
 import { ViewCameras } from './cameras.js';
@@ -21,7 +21,6 @@ const STEP = 1 / 30, manualClock = params.has('step');         // ?step: sınama
 
 const stage = $('stage'), renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: manualClock });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.setPixelRatio(manualClock ? 1 : Math.min(devicePixelRatio, Number(params.get('px')) || 1.5));
 const scene = new THREE.Scene();
 
 let garden, drone, wildlife, sensors, visitors, fx, cams, composer, renderPass, mission, thresholds, seed = 1, speed = 1, paused = false, scale = 3;
@@ -45,9 +44,10 @@ async function boot() {
   sensors.onScan = drawScan; sensors.onLook = drawLook;
   cams = new ViewCameras($('view'), gardenHeight);
   const size = new THREE.Vector2(); renderer.getDrawingBufferSize(size);
+  sharp = manualClock ? 1 : Number(params.get('px')) || Math.min(devicePixelRatio, 1.5);
   composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 }));
   renderPass = new RenderPass(scene, cams.cam); composer.addPass(renderPass); composer.addPass(new UnrealBloomPass(size, 0.34, 0.35, 2.2)); composer.addPass(new OutputPass());
-  startSharpness(); new ResizeObserver(resize).observe(stage); resize();
+  new ResizeObserver(resize).observe(stage); resize();
   bars(); newGarden(); wire(); await warmUp(); render(0);
   $('loading').classList.add('off'); $('btnStart').disabled = $('btnPause').disabled = false;
   window.droneSim = { get mission() { return mission; }, wildlife, sensors, visitors, cams, garden, advance, render, get truth() { return truth; } };
@@ -59,14 +59,23 @@ async function warmUp() {
   $('loadingTxt').textContent = 'Kameralar ve yapay zekâ ısınıyor';
   const x = 3, z = 3, y = gardenHeight(x, z), lens = { x, y: y + 0.5, z }, spot = { x, y, z, sizeMm: 3 };
   visitors.spawn('person'); visitors.spawn('cat'); fx.beam(new THREE.Vector3(x, y + 0.3, z), new THREE.Vector3(x, y, z)); fx.puff(new THREE.Vector3(x, y, z), 1); fx.mark(spot, 'kill'); fx.step(0.01);
-  render(0);
-  await sensors.scan(lens, 0); await sensors.looks(lens, [spot]); await sensors.inspect(lens, spot);
+  // Her nesne bir kez çizilir: gölgelendiriciler derlenir, geometriler ekran kartına yüklenir
+  const hidden = []; scene.traverse((o) => { if (o.isMesh || o.isSprite || o.isGroup) { hidden.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } });
+  drone.root.visible = true; composer.render(0); await sensors.scan(lens, 0);
+  for (const [o, v, f] of hidden) { o.visible = v; o.frustumCulled = f; }
+  await sensors.looks(lens, [spot]); await sensors.inspect(lens, spot);
   visitors.clear(); fx.clear();
+  if (manualClock) return;
+  // Netlik ölçümü en ağır görünümde: tarama uçuşunu arkadan izleyen kamera
+  const p = { ...mission.body.pos }; Object.assign(mission.body.pos, { x, y: y + 0.5, z }); mission.set('scan'); for (let i = 0; i < 20; i++) cams.update(0.2, mission, scale);
+  calibrate(); Object.assign(mission.body.pos, p); newGarden(); cams.reset();
 }
 
 function resize() {
   const w = Math.max(2, stage.clientWidth), h = Math.max(2, stage.clientHeight);
-  renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
+  // Tuval sabit boydadır, netlik yalnız iç çizimin boyunu değiştirir
+  const k = Math.max(sharp, MIN_CANVAS.w / w, MIN_CANVAS.h / h); renderer.setSize(Math.ceil(w * k), Math.ceil(h * k), false);
+  composer.setPixelRatio(1); composer.setSize(Math.round(w * sharp), Math.round(h * sharp));
   cams.cam.aspect = w / h; cams.cam.updateProjectionMatrix();
 }
 
@@ -122,30 +131,39 @@ function advance(dt) {
   wildlife.step(dt); visitors.step(dt); fx.step(dt); pose();
   return true;
 }
-let prev = 0, frame = 0;
+let prev = 0, frame = 0, between = false;
 function loop(now) {
   requestAnimationFrame(loop);
+  // 120 Hz ekranda kareler 8 ve 17 ms arasında gidip gelmesin: sabit 60. Ara karede yalnız drone kamerası çalışır
+  if (now - prev < 10.5) { between = true; if (sensors.tick()) composer.passes.at(-1).render(renderer, null, composer.readBuffer); return; }
   const gap = (now - prev) / 1000 || 0, real = Math.min(0.1, gap); prev = now;
-  sensors.tick();
+  if (!between) sensors.tick();
+  between = false;
   // Adım, geçen gerçek süreye eşittir: hareket ekran yenilemesiyle birebir akar
   if (!paused && real) { const n = Math.ceil(real * speed / STEP), dt = real * speed / n; for (let i = 0; i < n && advance(dt); i++); }
   render(real); pace(gap);
 }
 
-/** Bilgisayar yetişemiyorsa çözünürlük, sonra gölge sıklığı düşer; boşa çıkarsa netlik geri gelir. */
-const times = [], sharp = { max: Math.min(devicePixelRatio, Number(params.get('px')) || 1.5), min: 0.8 };
-let shadowEvery = 2;
-function pace(gap) {
-  if (gap <= 0 || gap > 0.25) return;
-  if (times.push(gap) < 90) return;
-  const mid = times.sort((a, b) => a - b)[45], p = renderer.getPixelRatio(); times.length = 0;
-  let want = p;
-  if (mid > 0.0195) { if (p <= sharp.min) shadowEvery = 4; want = Math.max(sharp.min, p * Math.max(0.7, Math.sqrt(0.0155 / mid))); sharp.max = Math.max(sharp.min, p * 0.95); }     // bu netlik ağır geldi, oraya dönülmez
-  else if (mid < 0.0125) want = Math.min(sharp.max, p * 1.15);
-  if (Math.abs(want - p) > 0.03) { renderer.setPixelRatio(want); resize(); }
+/** Netlik açılışta bir kez, ölçülerek seçilir: görev içinde boy değiştirmek takılma yapar. */
+let sharp = 1, shadowEvery = 2;
+function calibrate() {
+  const gl = renderer.getContext(), px = new Uint8Array(4), most = sharp;
+  for (let round = 0; round < 3; round++) {
+    const ms = [];
+    for (let i = 0; i < 7; i++) { const t = performance.now(); render(STEP); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ms.push(performance.now() - t); }
+    const mid = ms.slice(1).sort((a, b) => a - b)[3], want = Math.min(most, Math.max(0.8, sharp * Math.sqrt(9 / mid)));
+    if (Math.abs(want - sharp) < 0.06) break;
+    sharp = want; resize();
+  }
 }
-/** Çok büyük pencerede ilk netlik toplam piksel sayısına göre seçilir. */
-function startSharpness() { if (!manualClock) { renderer.setPixelRatio(Math.min(sharp.max, Math.max(1, Math.sqrt(4.5e6 / (stage.clientWidth * stage.clientHeight))))); } }
+/** Sonradan sürekli yetişilemezse (başka program ekran kartını yorarsa) en çok iki kez düşer. */
+const times = []; let drops = 0;
+function pace(gap) {
+  if (gap <= 0 || gap > 0.25 || times.push(gap) < 180) return;
+  const mid = times.sort((a, b) => a - b)[90]; times.length = 0;
+  if (mid < 0.024 || drops++ >= 2) return;
+  if (sharp > 0.85) { sharp = Math.max(0.8, sharp * 0.8); resize(); } else shadowEvery = 4;
+}
 
 function pose() {
   const b = mission.body, l = b.lens, r = drone.root, air = mission.airborne;
@@ -168,7 +186,7 @@ function render(real) {
   if (mission.target && !firing && cams.mode !== 'macro') { if (!fx.cursor) fx.target(mission.target); fx.cursor.position.set(mission.target.x, mission.target.y, mission.target.z); } else if (fx.cursor) fx.target(null);
   fx.marks.visible = $('marks').checked && cams.shot !== 'tick';
   const cam = cams.update(real || STEP, mission, scale), own = cams.mode === 'eye' || cams.mode === 'macro';
-  drone.root.visible = !own; garden.setView(cam.position, mission.airborne ? mission.body.pos : null);
+  drone.root.visible = !own; wildlife.setView(cam.position); garden.setView(cam.position, mission.airborne ? mission.body.pos : null);
   renderer.shadowMap.autoUpdate = manualClock; if (frame % shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
   composer.render(real || STEP); drone.root.visible = true;
   if (frame++ % 6 === 0 || manualClock) { hud(); drawMap(); }

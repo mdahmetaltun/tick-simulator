@@ -10,10 +10,12 @@ const CLOSE = ['approach', 'inspect', 'confirm', 'fire', 'verify'];
 export class ViewCameras {
   constructor(canvas, height) {
     this.cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.015, 140); this.height = height;
-    this.pos = V(-3.2, 2.3, 0.6); this.look = V(PAD.x, PAD.y, PAD.z); this.fov = 42; this.mode = 'auto'; this.shot = ''; this.clock = 0;
+    this.mode = 'auto'; this.reset();
     this.orbit = new OrbitControls(this.cam, canvas); Object.assign(this.orbit, { enabled: false, enableDamping: true, minDistance: 0.06, maxDistance: 16, maxPolarAngle: 1.62 });
     this.cam.position.copy(this.pos); this.orbit.target.copy(this.look);
   }
+
+  reset() { this.pos = V(-3.2, 2.3, 0.6); this.look = V(PAD.x, PAD.y, PAD.z); this.fov = 42; this.shot = this.last = ''; this.clock = 0; }
 
   setMode(m) { this.mode = m; this.orbit.enabled = m === 'free'; if (m === 'free') { this.cam.up.set(0, 1, 0); this.orbit.target.copy(this.look); this.orbit.update(); } this.shot = ''; }
 

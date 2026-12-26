@@ -21,6 +21,7 @@ export const CFG = {
   suspectP: 0.30,               // hızlı bakışta inceleme başlatan olasılık
   maxScanLag: 0.24, lookLag: 0.12, aimLag: 0.04,   // algı sonucu bu kadar gecikirse benzetim saati bekler (s)
   looksPerFrame: 6, inspectTries: 7, minTries: 4,
+  minRelief: 0.8,               // çevresinden bu kadar yükselmeyen leke zemin desenidir (mm)
   pulseGap: 0.10, pulseJ: 0.10, maxSalvos: 4,
   safeRadius: 4.0, lockTime: 60, safeAlt: 2.6,
   flightTime: 18 * 60, reserve: 0.18, chargeTime: 25,
@@ -217,6 +218,7 @@ export class Mission {
     this.ask(this.sense.inspect(this.body.lens, t), this.cfg.lookLag, (r) => {
       if (this.state !== 'inspect') return;
       t.tries++;
+      if (r.found && r.relief != null && r.relief < this.cfg.minRelief) r = { ...r, p: 0 };
       // Yanındaki başka bir lekeye sıçradıysa bu hedefin karesi değildir
       t.home ??= { x: t.x, z: t.z }; if (r.found && !this.near(r, t.home, 14)) r = { ...r, found: false };
       // Yaprak yalnız küçültür: boy için en büyük ölçüm geçerlidir, doz ona göre verilir
