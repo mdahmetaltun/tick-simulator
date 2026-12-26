@@ -259,7 +259,7 @@ export class Mission {
   beginFire() {
     const t = this.target;
     if (this.lock > 0) return;
-    t.pulses = pulsesFor(t.sizeMm); t.fired = 0; t.salvos++; t.dark0 ??= t.dark; t.nextPulse = 0.2; t.fixT = undefined; t.seenT = 0; t.burnt = 0;
+    t.pulses = pulsesFor(t.sizeMm); t.fired = 0; t.salvos++; t.total ??= 0; t.nextPulse = 0.2; t.fixT = undefined; t.seenT = 0; t.burnt = 0;
     this.act.emit('fire', { pulses: t.pulses, sizeMm: t.sizeMm, p: t.best }); this.set('fire');
   }
 
@@ -268,7 +268,8 @@ export class Mission {
    * karelerden kestirilir ve ışın görüntü gecikmesi kadar öne tutulur.
    */
   fire(dt) {
-    const t = this.target; this.over(dt);
+    const t = this.target;
+    if (this.over(dt) > 0.03) { t.seenT = t.nextPulse = this.stateT; if (this.stateT < 6) return; }      // yandan incelediyse önce hedefin tam üstüne gelir
     if (this.stateT - (t.seenT ?? 0) > 1.5) { t.check = null; this.set('verify'); return; }      // hedef gözden kayboldu
     if (this.busy || this.stateT < t.nextPulse || this.body.speed > 0.05) return;                 // yalnız asılı dururken
     const shotT = this.t;
@@ -277,11 +278,13 @@ export class Mission {
       const step = this.t - shotT + dt, gap = shotT - (t.fixT ?? -9), v = gap < 0.4 ? { x: (r.x - t.x) / gap, z: (r.z - t.z) / gap } : { x: 0, z: 0 };
       if (Math.hypot(v.x, v.z) > 0.03 * this.scale) v.x = v.z = 0;                               // kene bu kadar hızlı olamaz: ölçüm sıçradı
       Object.assign(t, { x: r.x, y: r.y, z: r.z, fixT: shotT, seenT: this.stateT, nextPulse: this.stateT + this.cfg.pulseGap - dt });
-      t.burnt = r.dark < t.dark0 * this.cfg.burntAt ? t.burnt + 1 : 0;
+      // Koyuluk ölçüsü ilk darbeden önce, atışla aynı açıdan alınır; inceleme karesi başka açıdandır
+      if (!t.total) t.dark0 = t.dark0 ? (t.dark0 + r.dark) / 2 : r.dark;
+      t.burnt = t.total && r.dark < t.dark0 * this.cfg.burntAt ? t.burnt + 1 : 0;
       if (t.burnt >= 2) { t.check = null; t.lost = 0; this.set('verify'); return; }                // karardı ve öyle kaldı: kalan darbeler boşa gitmesin, doğrulansın
       if (gap > 0.4) { t.nextPulse = this.stateT; return; }                                       // ilk kare yalnız hız ölçer
       this.act.pulse(this.body.lens, { x: r.x + v.x * step, y: r.y, z: r.z + v.z * step }, this.cfg.pulseJ);
-      this.stats.shots++; this.stats.joule += this.cfg.pulseJ;
+      this.stats.shots++; t.total++; this.stats.joule += this.cfg.pulseJ;
       if (++t.fired >= t.pulses) { t.check = null; t.lost = 0; this.set('verify'); }
     });
   }
@@ -296,7 +299,7 @@ export class Mission {
       if (!t.check) { t.check = { ...r, t: this.t }; return; }
       const moved = Math.hypot(r.x - t.check.x, r.z - t.check.z) * 1000 / this.scale;
       t.x = r.x; t.y = r.y; t.z = r.z;
-      if (moved < 0.6 && r.dark < t.dark0 * 0.88) { this.kills.push({ x: t.x, z: t.z, t: this.t, sizeMm: t.sizeMm, p: t.best }); this.stats.kills++; this.act.emit('kill', { x: t.x, y: t.y, z: t.z, sizeMm: t.sizeMm, p: t.best }); this.finish('vuruldu'); return; }
+      if (t.total && moved < 0.6 && r.dark < t.dark0 * 0.88) { this.kills.push({ x: t.x, z: t.z, t: this.t, sizeMm: t.sizeMm, p: t.best }); this.stats.kills++; this.act.emit('kill', { x: t.x, y: t.y, z: t.z, sizeMm: t.sizeMm, p: t.best }); this.finish('vuruldu'); return; }
       if (t.salvos < this.cfg.maxSalvos) this.beginFire(); else { this.stats.unsure++; this.finish('doğrulanamadı'); }
     });
   }

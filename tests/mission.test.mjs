@@ -114,3 +114,20 @@ test('atış sırasında kene belirgin kararıp öyle kalırsa kalan darbeler at
     assert.ok(shots >= spent[0] && shots <= spent[1], `darbe ${shots}`);
   }
 });
+
+test('bakış açısı değişince koyulaşan canlı kene ateş edilmeden vuruldu sayılmaz, atış da erken kesilmez', async () => {
+  const c = [tick(1.2, 0.5)], { m, log } = rig({ creatures: c }), inspect = m.sense.inspect; let first = null;
+  // Yandan incelenirken açık renk, tam tepeden koyu görünür; ölünce daha da koyulaşır
+  m.sense.inspect = async (l, t, track) => { const r = await inspect(l, t, track), side = m.state === 'inspect'; if (r.found) r.dark = (side ? 100 : 72) * (c[0].dead ? 0.4 : 1); return r; };
+  m.start(); await run(m, () => m.stats.kills || m.state === 'done');
+  first = log.findIndex((e) => e.type === 'state' && e.state === 'verify');
+  assert.ok(log.slice(0, first).filter((e) => e.type === 'pulse').length >= 5, 'ilk atış erken kesildi');
+  assert.equal(m.stats.kills, 1); assert.ok(c[0].dead);
+});
+
+test('hiç darbe atılmadıysa karanlık görünen kene vuruldu sayılmaz; ateş yalnız hedefin tam üstünden açılır', async () => {
+  const c = [tick(1.2, 0.5)], { m, log } = rig({ creatures: c }), inspect = m.sense.inspect; let gap = 0;
+  m.sense.inspect = async (l, t, track) => { const r = await inspect(l, t, track); if (m.state === 'fire' && !m.target.total) gap = Math.max(gap, Math.hypot(l.x - t.x, l.z - t.z)); if (m.state === 'fire') return { found: false, p: 0 }; if (m.state === 'verify') r.dark = 20; return r; };
+  m.start(); await run(m, () => m.stats.unsure || m.stats.kills || m.state === 'done');
+  assert.equal(m.stats.shots, 0); assert.equal(m.stats.kills, 0); assert.ok(gap <= 0.03, `sapma ${gap}`);
+});
